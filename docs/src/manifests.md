@@ -25,7 +25,7 @@ args = [ "hi" ]
 
 ## Manifest version
 
-A manifest can state the format it is written for with a top-level `version` key. Version `1` is the default, and leaving the key out means the same; version `2` is a preview, see below. Comtrya refuses manifests with a newer version than it supports instead of misreading them. They fail like any other manifest that can't be loaded, see [When something fails](./dependencies.md#when-something-fails).
+A manifest can state the format it is written for with a top-level `version` key. Version `1` is the default, and leaving the key out means the same; version `2` is the current format, see below. Comtrya refuses manifests with a newer version than it supports instead of misreading them. They fail like any other manifest that can't be loaded, see [When something fails](./dependencies.md#when-something-fails).
 
 ```yaml
 version: 1
@@ -36,9 +36,9 @@ actions:
       - hi
 ```
 
-### Manifests v2 (preview)
+### Manifests v2
 
-`version: 2` is a preview of the next manifest format, and can still change until comtrya 0.13.0. It parses the file before rendering templates, knows one name per action and field, lets variants set only what differs, finds files next to the manifest, and adds `title` and `register`. See [Manifests v2](./manifests-v2.md), and [Migrating from version 1](./manifests-v2-migrating.md).
+`version: 2` is the current manifest format, and the one to use for new manifests. It parses the file before rendering templates, knows one name per action and field, lets variants set only what differs, finds files next to the manifest, and adds `title` and `register`. See [Manifests v2](./manifests-v2.md), and [Migrating from version 1](./manifests-v2-migrating.md).
 
 `comtrya manifests upgrade` rewrites a version 1 manifest as version 2 and checks that both mean the same, see [Commands](./commands.md#upgrading-to-version-2).
 

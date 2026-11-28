@@ -180,7 +180,7 @@ At the end, `comtrya contexts` also prints the directory where manifests fetched
 
 ### Upgrading to version 2
 
-`comtrya manifests upgrade` rewrites version 1 manifests as [version 2](./manifests.md#manifests-v2-preview), a preview until 0.13.0. It prints the upgraded manifest; `--write` replaces the file instead:
+`comtrya manifests upgrade` rewrites version 1 manifests as [version 2](./manifests-v2.md). It prints the upgraded manifest; `--write` replaces the file instead:
 
 ```shell
 comtrya manifests upgrade manifests/zsh.yaml

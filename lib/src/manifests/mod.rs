@@ -73,8 +73,8 @@ use tracing::error;
 /// A manifest file: actions, and when and after what they run
 #[derive(JsonSchema, Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Manifest {
-    /// The manifest format: `1` (the default) or `2` (a preview until 0.13.0). Comtrya refuses
-    /// manifests written for a newer format instead of misreading them
+    /// The manifest format: `1` (the default) or `2`. Comtrya refuses manifests written for a
+    /// newer format instead of misreading them
     #[serde(default)]
     pub version: Option<u32>,
 
