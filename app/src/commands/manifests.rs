@@ -20,8 +20,9 @@ enum ManifestsCommand {
     /// Rewrite version 1 manifests as version 2
     ///
     /// Prints the upgraded manifest, or with `--write` replaces the file. A manifest is only
-    /// upgraded if both versions mean the same with the contexts of this machine; comments
-    /// aren't kept.
+    /// upgraded if both versions mean the same with the contexts of this machine. A manifest that
+    /// needs only `version: 2` keeps its text and comments; others are written anew, without
+    /// comments.
     #[command(long_about)]
     Upgrade(Upgrade),
 }

@@ -189,7 +189,7 @@ comtrya manifests upgrade --write manifests/zsh.yaml manifests/git.toml
 
 What it changes:
 
-- `version: 2` comes first.
+- `version: 2` comes first, or replaces `version: 1`.
 - Old names of actions and fields become the one name version 2 knows, like `cmd.run` → `command.run`, `sudo` → `privileged`, and `source`/`target` → `from`/`to`.
 - Variants keep only the fields that differ from their action, since a version 2 variant takes the others from it.
 - Source paths that start with `./` or `../` are rewritten to point to the same file, since version 2 reads them next to the manifest instead of below `files/`: `from: ./zshrc` becomes `from: zshrc`.
@@ -201,9 +201,10 @@ A manifest is only upgraded if both versions mean the same: comtrya loads both w
 - a `where` has a template; version 2 conditions read the contexts themselves,
 - a variant leaves out a field its action sets, which version 2 would take from the action; set the field in the variant first,
 - a `file.unarchive` source starts with `../`, which version 1 reads from where comtrya runs,
-- the manifest doesn't load on this machine, like a template that only renders where its `where` is true.
+- the manifest doesn't load on this machine, like a template that only renders where its `where` is true,
+- the file has top-level keys a manifest doesn't have, like a config file kept next to the manifests; fix a misspelled key first.
 
-Comments aren't kept; comtrya warns when the file has some. The upgraded manifest goes to stdout and everything else to stderr, so `comtrya manifests upgrade m.yaml > new.yaml` gets only the manifest. The command fails if any file isn't upgraded.
+Most manifests need nothing but `version: 2`: they keep their text, comments and formatting, and only get that line. A manifest with more changes is written anew, without comments; comtrya warns when the file had some. The upgraded manifest goes to stdout and everything else to stderr, so `comtrya manifests upgrade m.yaml > new.yaml` gets only the manifest. The command fails if any file isn't upgraded.
 
 ## Status
 

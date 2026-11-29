@@ -33,10 +33,7 @@ fn refused(text: &str) -> String {
 fn version_2_comes_first() {
     let text = "depends: [base]\nactions:\n  - action: command.run\n    command: echo\n";
 
-    assert_eq!(
-        "version: 2\ndepends:\n- base\nactions:\n- action: command.run\n  command: echo\n",
-        upgraded(text).text
-    );
+    assert_eq!(format!("version: 2\n{text}"), upgraded(text).text);
 }
 
 #[test]
@@ -194,12 +191,12 @@ fn values_that_start_with_a_template_get_quotes() {
     assert_eq!(
         "version: 2
 actions:
-- action: directory.create
-  path: '{{ variables.home }}/bin'
-- action: command.run
-  command: echo
-  args:
-  - '{{ variables.home }}'
+  - action: directory.create
+    path: '{{ variables.home }}/bin'
+  - action: command.run
+    command: echo
+    args:
+      - '{{ variables.home }}'
 ",
         upgraded(text).text
     );
@@ -246,8 +243,8 @@ fn a_false_where_is_kept_and_doesnt_hide_the_actions_from_the_check() {
 }
 
 #[test]
-fn comments_are_warned_about() {
-    let text = "# my manifest\nactions: []\n";
+fn comments_are_warned_about_when_the_file_is_written_anew() {
+    let text = "# my manifest\nactions:\n  - action: cmd.run\n    command: echo\n";
 
     assert_eq!(
         vec![String::from(
@@ -278,7 +275,7 @@ fn toml_values_that_start_with_a_template_get_quotes() {
     assert!(
         upgraded
             .text
-            .contains("privileged = \"{{ variables.root }}\""),
+            .contains("privileged = '{{ variables.root }}'"),
         "{}",
         upgraded.text
     );
@@ -356,4 +353,51 @@ fn fixtures(dir: &Path) -> Vec<PathBuf> {
     }
     paths.sort();
     paths
+}
+
+#[test]
+fn a_manifest_that_needs_only_the_version_keeps_its_text_and_comments() {
+    let text = "# my tools\ndepends: [base]\n\nactions:\n  # the shell\n  - action: package.install\n    list: [fish, \"fzf\"] # both\n";
+
+    let upgraded = upgraded(text);
+
+    assert_eq!(format!("version: 2\n{text}"), upgraded.text);
+    assert_eq!(Vec::<String>::new(), upgraded.warnings);
+}
+
+#[test]
+fn a_version_1_line_becomes_version_2_where_it_is() {
+    let text = "# my tools\nversion: 1 # old\nactions: []\n";
+
+    assert_eq!("# my tools\nversion: 2\nactions: []\n", upgraded(text).text);
+}
+
+#[test]
+fn version_2_goes_after_a_document_start() {
+    let text = "# my tools\n---\nactions: []\n";
+
+    assert_eq!(
+        "# my tools\n---\nversion: 2\nactions: []\n",
+        upgraded(text).text
+    );
+}
+
+#[test]
+fn toml_that_needs_only_the_version_keeps_its_text() {
+    let text = "# my tools\n[[actions]]\naction = \"command.run\"\ncommand = \"echo\" # hi\n";
+
+    let upgraded = upgrade_text(text, Path::new("/dots/m.toml"), &contexts()).unwrap();
+
+    assert_eq!(format!("version = 2\n{text}"), upgraded.text);
+}
+
+#[test]
+fn a_file_with_keys_a_manifest_doesnt_have_is_refused() {
+    // Like a config file below `files/`, which `--write` would rewrite
+    let text = "gaps:\n  inner: 8\nstart-at-login: true\n";
+
+    assert_eq!(
+        "it doesn't look like a manifest: `gaps`, `start-at-login` aren't manifest keys",
+        refused(text)
+    );
 }
