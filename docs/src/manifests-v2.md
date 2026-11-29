@@ -1,6 +1,6 @@
-# Manifests v2 (preview)
+# Manifests v2
 
-`version: 2` is the next manifest format. It's a preview and can still change until comtrya 0.13.0, so don't use it yet for manifests you depend on. Version 1 manifests keep working, and both versions can sit in the same manifest directory.
+`version: 2` is the current manifest format, and the one to use for new manifests. Version 1 manifests keep working, and both versions can sit in the same manifest directory.
 
 Version 2 lets you write less and need fewer `command.run` workarounds. In short:
 

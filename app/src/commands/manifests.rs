@@ -17,7 +17,7 @@ pub(crate) struct Manifests {
 /// The subcommands of `comtrya manifests`
 #[derive(Subcommand, Debug)]
 enum ManifestsCommand {
-    /// Rewrite version 1 manifests as version 2 (a preview until 0.13.0)
+    /// Rewrite version 1 manifests as version 2
     ///
     /// Prints the upgraded manifest, or with `--write` replaces the file. A manifest is only
     /// upgraded if both versions mean the same with the contexts of this machine; comments

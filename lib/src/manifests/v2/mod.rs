@@ -1,4 +1,4 @@
-//! Manifest format 2 (a preview until 0.13.0): the file is parsed first, then its `where` is
+//! Manifest format 2: the file is parsed first, then its `where` is
 //! evaluated, and only then are the templates in its values rendered, one value at a time.
 //! Format 1 renders the whole file as text before parsing it
 //!
