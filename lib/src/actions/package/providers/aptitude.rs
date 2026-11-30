@@ -17,7 +17,8 @@ use tracing::warn;
 use which::which;
 
 /// apt, as `aptitude`, `apt` or `apt-get`. Installs only the missing packages, and reads the
-/// package lists first when they don't have one of them
+/// package lists first when they don't have one of them. Changes go through `apt-get`, whose
+/// command line is stable for scripts; `apt list` only reads
 #[derive(Clone)]
 pub struct Aptitude {
     /// Runs `dpkg-query` and `apt list` to find the installed and the upgradable packages
@@ -83,7 +84,7 @@ impl Aptitude {
             .collect())
     }
 
-    /// `apt install` for `targets`, after `apt update` if the package lists don't have some of
+    /// `apt-get install` for `targets`, after `apt-get update` if the package lists don't have some of
     /// the `missing` ones. Local `.deb` files aren't in the lists
     fn install_steps(
         &self,
@@ -102,14 +103,26 @@ impl Aptitude {
         Ok(steps)
     }
 
-    /// `apt install` for the packages
+    /// `apt-get install` for the packages
     fn install_step(&self, package: &PackageVariant, packages: Vec<String>) -> Step {
+        self.apt_get_install(package.extra_args.iter().cloned().chain(packages))
+    }
+
+    /// `apt-get install` with `arguments`. `apt-get` keeps the downloaded packages, unlike
+    /// `apt`, so it's told not to
+    fn apt_get_install(&self, arguments: impl Iterator<Item = String>) -> Step {
+        let options = [
+            "install",
+            "--yes",
+            "-o",
+            "APT::Keep-Downloaded-Packages=false",
+        ];
         self.privileged_exec(
-            "apt",
-            [String::from("install"), String::from("--yes")]
+            "apt-get",
+            options
                 .into_iter()
-                .chain(package.extra_args.clone())
-                .chain(packages)
+                .map(String::from)
+                .chain(arguments)
                 .collect(),
         )
     }
@@ -135,18 +148,12 @@ impl Aptitude {
 
     /// Installs what comtrya itself needs, like `curl` for repository keys
     fn apt_install(&self, packages: &[&str]) -> Step {
-        self.privileged_exec(
-            "apt",
-            [String::from("install"), String::from("--yes")]
-                .into_iter()
-                .chain(packages.iter().map(std::string::ToString::to_string))
-                .collect(),
-        )
+        self.apt_get_install(packages.iter().map(std::string::ToString::to_string))
     }
 
     /// Reads the package lists again, after a repository was added
     fn apt_update(&self) -> Step {
-        self.privileged_exec("apt", vec![String::from("update")])
+        self.privileged_exec("apt-get", vec![String::from("update")])
     }
 
     /// Where the key of a repository is downloaded to, and what `Signed-By` points to
@@ -241,10 +248,10 @@ impl PackageProvider for Aptitude {
     }
 
     fn available(&self) -> bool {
-        if which("apt").is_ok() {
+        if which("apt-get").is_ok() {
             true
         } else {
-            warn!(message = "apt not available");
+            warn!(message = "apt-get not available");
             false
         }
     }
@@ -351,7 +358,7 @@ impl PackageProvider for Aptitude {
         self.install_steps(package, missing.clone(), &missing)
     }
 
-    /// `apt install` installs the missing packages and upgrades the outdated ones alike
+    /// `apt-get install` installs the missing packages and upgrades the outdated ones alike
     fn upgrade(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
         let missing = self.missing(package)?;
         let outdated = self.outdated(&super::installed(package, &missing))?;
@@ -375,7 +382,7 @@ impl PackageProvider for Aptitude {
 
         self.runner.forget();
         Ok(vec![self.privileged_exec(
-            "apt",
+            "apt-get",
             [String::from("remove"), String::from("--yes")]
                 .into_iter()
                 .chain(installed)
@@ -447,7 +454,7 @@ mod test {
         assert!(steps[0].contains("URIs: https://example.com/debian"));
         assert!(steps[0].contains("/etc/apt/sources.list.d/comtrya-example.com-debian.sources"));
         assert!(!steps[0].contains("Signed-By"));
-        assert!(steps[1].contains("apt update"));
+        assert!(steps[1].contains("apt-get update"));
     }
 
     #[test]
@@ -465,7 +472,7 @@ mod test {
         let n = steps.len();
         assert!(steps[n - 3].contains("curl -fsSL -o /usr/share/keyrings/example.asc"));
         assert!(steps[n - 2].contains("Signed-By: /usr/share/keyrings/example.asc"));
-        assert!(steps[n - 1].contains("apt update"));
+        assert!(steps[n - 1].contains("apt-get update"));
     }
 
     #[test]
@@ -494,7 +501,7 @@ mod test {
 
         let n = steps.len();
         assert!(steps[n - 2].contains("add-apt-repository --yes ppa:neovim-ppa/stable"));
-        assert!(steps[n - 1].contains("apt update"));
+        assert!(steps[n - 1].contains("apt-get update"));
     }
 
     #[test]
@@ -578,7 +585,10 @@ mod test {
             .upgrade(&packages(&["git", "vim", "curl"]), &Facts::default())
             .unwrap();
 
-        assert_eq!(vec!["Run apt install --yes vim curl"], commands(&steps));
+        assert_eq!(
+            vec!["Run apt-get install --yes -o APT::Keep-Downloaded-Packages=false vim curl"],
+            commands(&steps)
+        );
         assert_eq!(RunAs::Root, steps[0].run_as);
     }
 
@@ -602,7 +612,7 @@ mod test {
             .unwrap();
         let nothing = apt.remove(&packages(&["curl"]), &Facts::default()).unwrap();
 
-        assert_eq!(vec!["Run apt remove --yes vim"], commands(&steps));
+        assert_eq!(vec!["Run apt-get remove --yes vim"], commands(&steps));
         assert_eq!(RunAs::Root, steps[0].run_as);
         assert!(nothing.is_empty());
     }
@@ -613,7 +623,10 @@ mod test {
             .install(&packages(&["git", "vim", "curl"]), &Facts::default())
             .unwrap();
 
-        assert_eq!(vec!["Run apt install --yes curl"], commands(&steps));
+        assert_eq!(
+            vec!["Run apt-get install --yes -o APT::Keep-Downloaded-Packages=false curl"],
+            commands(&steps)
+        );
     }
 
     #[test]
@@ -633,7 +646,10 @@ mod test {
             .unwrap();
 
         assert_eq!(
-            vec!["Run apt update", "Run apt install --yes curl"],
+            vec![
+                "Run apt-get update",
+                "Run apt-get install --yes -o APT::Keep-Downloaded-Packages=false curl"
+            ],
             commands(&steps)
         );
         assert!(steps.iter().all(|step| step.run_as == RunAs::Root));
@@ -646,7 +662,10 @@ mod test {
             .unwrap();
 
         assert_eq!(
-            vec!["Run apt update", "Run apt install --yes curl"],
+            vec![
+                "Run apt-get update",
+                "Run apt-get install --yes -o APT::Keep-Downloaded-Packages=false curl"
+            ],
             commands(&steps)
         );
     }
@@ -658,7 +677,10 @@ mod test {
             .unwrap();
 
         assert_eq!(
-            vec!["Run apt update", "Run apt install --yes vim curl"],
+            vec![
+                "Run apt-get update",
+                "Run apt-get install --yes -o APT::Keep-Downloaded-Packages=false vim curl"
+            ],
             commands(&steps)
         );
     }
@@ -674,6 +696,9 @@ mod test {
             .install(&file, &Facts::default())
             .unwrap();
 
-        assert_eq!(vec!["Run apt install --yes ./tool.deb"], commands(&steps));
+        assert_eq!(
+            vec!["Run apt-get install --yes -o APT::Keep-Downloaded-Packages=false ./tool.deb"],
+            commands(&steps)
+        );
     }
 }
