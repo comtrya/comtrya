@@ -84,21 +84,21 @@ impl PackageProvider for Macports {
         Ok(vec![])
     }
 
-    fn query(&self, _package: &PackageVariant) -> Result<Vec<String>> {
-        Ok(vec![])
+    fn query(&self, package: &PackageVariant) -> Result<Vec<String>> {
+        self.missing(package)
     }
 
+    /// Only runs when `port` is `available`: without it, `bootstrap` has nothing to install it
+    /// with and the action fails
     fn install(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
-        if which("port").is_err() {
-            warn!(message = "MacPorts is not availiable.");
+        let missing = self.query(package)?;
+        if missing.is_empty() {
             return Ok(vec![]);
         }
 
-        Ok(vec![Self::port(
-            "install",
-            &package.extra_args,
-            package.packages(),
-        )])
+        // The executor runs the step before it plans the next action, which asks again
+        self.runner.forget();
+        Ok(vec![Self::port("install", &package.extra_args, missing)])
     }
 
     /// Outdated ports are found in the port tree MacPorts has; `port selfupdate` refreshes it
@@ -191,6 +191,24 @@ mod tests {
     fn latest_does_nothing_when_everything_is_up_to_date() {
         let steps = with_outdated("")
             .upgrade(&packages(&["git", "vim"]), &Facts::default())
+            .unwrap();
+
+        assert!(steps.is_empty());
+    }
+
+    #[test]
+    fn present_installs_only_the_missing_ports() {
+        let steps = with_outdated("")
+            .install(&packages(&["git", "vim", "ripgrep"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(vec!["install ripgrep"], commands(&steps));
+    }
+
+    #[test]
+    fn present_does_nothing_when_everything_is_installed() {
+        let steps = with_outdated("")
+            .install(&packages(&["git", "vim"]), &Facts::default())
             .unwrap();
 
         assert!(steps.is_empty());
