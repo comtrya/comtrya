@@ -175,3 +175,56 @@ fn a_title_wins_over_the_summary_of_the_variant() {
 
     assert_eq!(vec!["a directory"], summaries(dir.path(), loaded));
 }
+
+/// Runs a manifest of `yaml` and gives its events, also in a dry run
+fn events_of(yaml: &str, dry_run: bool) -> Vec<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let yaml = yaml.replace("DIR", &dir.path().display().to_string());
+    let loaded = Loaded {
+        manifests: HashMap::from([manifest_from("app", &yaml)]),
+        errors: vec![],
+    };
+    let events = std::sync::Mutex::new(vec![]);
+    let record = |event: &Event| events.lock().unwrap().push(name(event));
+    let options = Options {
+        observer: &record,
+        dry_run,
+        ..Default::default()
+    };
+
+    run(loaded, dir.path(), PlanCx::empty(), &options);
+    events.into_inner().unwrap()
+}
+
+#[test]
+fn an_action_whose_where_is_false_is_skipped_not_done() {
+    let yaml = "actions:\n  - action: directory.create\n    path: DIR/skipped\n    where: 1 == 2\n";
+
+    for dry_run in [false, true] {
+        assert_eq!(
+            vec![
+                "start app",
+                "action directory.create",
+                "skip action: where",
+                "done, failed: false",
+            ],
+            events_of(yaml, dry_run)
+        );
+    }
+}
+
+#[test]
+fn an_action_that_a_variant_applies_to_is_not_skipped() {
+    let yaml = "actions:\n  - action: directory.create\n    path: DIR/skipped\n    where: 1 == 2\n    variants:\n      - where: 1 == 1\n        path: DIR/variant\n";
+
+    assert_eq!(
+        vec![
+            "start app",
+            "action directory.create",
+            "step",
+            "action done: true",
+            "done, failed: false",
+        ],
+        events_of(yaml, false)
+    );
+}

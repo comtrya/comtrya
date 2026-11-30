@@ -177,6 +177,10 @@ where
     }
 
     fn plan(&self, manifest: &Manifest, cx: &PlanCx) -> Result<Vec<Step>> {
+        Ok(self.plan_if_applies(manifest, cx)?.unwrap_or_default())
+    }
+
+    fn plan_if_applies(&self, manifest: &Manifest, cx: &PlanCx) -> Result<Option<Vec<Step>>> {
         let unregistered = self
             .conditions()
             .find_map(|condition| registered::missing(condition, cx.registered));
@@ -187,15 +191,15 @@ where
         }
 
         let Some(action) = self.select_with(cx.contexts, cx.registered)? else {
-            return Ok(vec![]);
+            return Ok(None);
         };
         let _ = self.planned.set(action.summarize());
 
         let steps = action.plan(manifest, cx)?;
         if !action.privileged() {
-            return Ok(steps);
+            return Ok(Some(steps));
         }
-        Ok(steps.into_iter().map(Step::as_root).collect())
+        Ok(Some(steps.into_iter().map(Step::as_root).collect()))
     }
 }
 
@@ -292,6 +296,16 @@ pub trait Action {
     ///
     /// When the action can't be planned, like a missing source file or no package provider
     fn plan(&self, manifest: &Manifest, cx: &PlanCx) -> Result<Vec<Step>>;
+
+    /// Like [`Action::plan`], but `None` when the action doesn't apply: its `where` is false
+    /// and no variant applies. The run tells that apart from an action with nothing to do
+    ///
+    /// # Errors
+    ///
+    /// Like [`Action::plan`]
+    fn plan_if_applies(&self, manifest: &Manifest, cx: &PlanCx) -> Result<Option<Vec<Step>>> {
+        self.plan(manifest, cx).map(Some)
+    }
 
     /// Whether all of its steps run as root, see `privileged` on the file and directory actions
     fn privileged(&self) -> bool {

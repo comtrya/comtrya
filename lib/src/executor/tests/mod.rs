@@ -53,6 +53,7 @@ fn name(event: &Event) -> String {
         Event::ManifestSkipped(_) => String::from("skip"),
         Event::ManifestDone { failed } => format!("done, failed: {failed}"),
         Event::ActionStarted { action, .. } => format!("action {action}"),
+        Event::ActionSkipped(ActionSkip::WhereFalse) => String::from("skip action: where"),
         Event::ActionDone { summary } => format!("action done: {}", summary.is_some()),
         Event::StepChange(_) => String::from("change"),
         Event::StepStarted(_) => String::from("step"),

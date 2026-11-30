@@ -103,6 +103,8 @@ pub enum ActionSkip {
     /// It reads what an earlier action registered (`registered.*`), and a dry run runs no
     /// commands, so nothing was registered
     ReadsRegistered,
+    /// Its `where` is false, and no variant applies
+    WhereFalse,
 }
 
 /// Why a step doesn't run, though it would change something

@@ -132,6 +132,10 @@ impl Observer for Log {
                 );
                 self.leave();
             }
+            Event::ActionSkipped(ActionSkip::WhereFalse) => {
+                info!("Skipped: its `where` is false");
+                self.leave();
+            }
             Event::StepSkipped { step, reason } => match reason {
                 StepSkip::Missing(needs) => {
                     warn!("Skipping {step}: {} doesn't exist", needs.display());

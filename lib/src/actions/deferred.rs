@@ -124,9 +124,13 @@ impl Action for Deferred {
     }
 
     fn plan(&self, manifest: &Manifest, cx: &PlanCx) -> Result<Vec<Step>> {
+        Ok(self.plan_if_applies(manifest, cx)?.unwrap_or_default())
+    }
+
+    fn plan_if_applies(&self, manifest: &Manifest, cx: &PlanCx) -> Result<Option<Vec<Step>>> {
         let action = self.read(cx)?;
         // After planning, so the summary is of the variant that applies
-        let steps = action.plan(manifest, cx);
+        let steps = action.plan_if_applies(manifest, cx);
         let _ = self.summary.set(action.summarize());
         steps
     }
