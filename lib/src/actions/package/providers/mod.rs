@@ -296,6 +296,11 @@ pub trait PackageProvider {
     fn query(&self, package: &PackageVariant) -> Result<Vec<String>>;
     /// Steps that install the packages that are missing
     fn install(&self, package: &PackageVariant, facts: &Facts) -> Result<Vec<Step>>;
+    /// Steps that install all the packages, without asking which are installed: right after
+    /// [`bootstrap`](Self::bootstrap), the package manager that could tell isn't there yet
+    fn install_all(&self, package: &PackageVariant, facts: &Facts) -> Result<Vec<Step>> {
+        self.install(package, facts)
+    }
     /// Steps that install the missing packages and upgrade the outdated ones, for
     /// `state: latest`. Nothing when all are installed and up to date
     ///

@@ -98,16 +98,23 @@ impl PackageProvider for Zypper {
     }
 
     fn query(&self, package: &PackageVariant) -> Result<Vec<String>> {
-        Ok(package.packages())
+        self.missing(package)
     }
 
     fn install(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
+        let missing = self.query(package)?;
+        if missing.is_empty() {
+            return Ok(vec![]);
+        }
+
+        // The executor runs the step before it plans the next action, which asks again
+        self.runner.forget();
         Ok(vec![Step::new(Exec {
             command: String::from("zypper"),
             arguments: vec![String::from("install"), String::from("-y")]
                 .into_iter()
                 .chain(package.extra_args.clone())
-                .chain(package.packages())
+                .chain(missing)
                 .collect(),
             ..Default::default()
         })
@@ -147,27 +154,8 @@ impl PackageProvider for Zypper {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::actions::package::providers::PackageProviders;
     use crate::runner::fake::{succeeds, FakeRunner};
     use pretty_assertions::assert_eq;
-
-    #[test]
-    fn test_install() {
-        let zypper = Zypper::default();
-        let facts = Facts::default();
-        let steps = zypper.install(
-            &PackageVariant {
-                name: Some(String::from("")),
-                list: vec![],
-                extra_args: vec![],
-                provider: Some(PackageProviders::Zypper),
-                file: false,
-            },
-            &facts,
-        );
-
-        assert_eq!(steps.unwrap().len(), 1);
-    }
 
     /// From `zypper list-updates` on openSUSE Tumbleweed, shortened
     const UPDATES: &str = "\
@@ -247,5 +235,26 @@ v | repo-oss   | vim  | 9.1.0836-1.1    | 9.1.0866-1.1      | x86_64
             commands(&steps)
         );
         assert!(nothing.is_empty());
+    }
+
+    #[test]
+    fn present_installs_only_the_missing_packages() {
+        let steps = installed_git_and_vim("")
+            .install(&packages(&["git", "vim", "ripgrep"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(
+            vec!["Run zypper install -y ripgrep (as root)"],
+            commands(&steps)
+        );
+    }
+
+    #[test]
+    fn present_does_nothing_when_everything_is_installed() {
+        let steps = installed_git_and_vim("")
+            .install(&packages(&["git", "vim"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(Vec::<String>::new(), commands(&steps));
     }
 }

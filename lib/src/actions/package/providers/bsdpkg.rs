@@ -49,6 +49,20 @@ impl BsdPkg {
         Ok(super::among(installed, &outdated))
     }
 
+    /// `pkg add` for local package files, as root
+    fn add_files(package: &PackageVariant) -> Step {
+        Step::new(Exec {
+            command: String::from("/usr/sbin/pkg"),
+            arguments: vec![String::from("add")]
+                .into_iter()
+                .chain(package.extra_args.clone())
+                .chain(package.packages())
+                .collect(),
+            ..Default::default()
+        })
+        .as_root()
+    }
+
     /// A dry run first, which stops when pkg would remove packages, then `pkg install`
     fn install_steps(extra_args: &[String], packages: &[String]) -> Vec<Step> {
         vec![
@@ -123,26 +137,33 @@ impl PackageProvider for BsdPkg {
         Ok(vec![])
     }
 
+    /// The missing packages. Local package files are always added, pkg knows them by their
+    /// package name only
     fn query(&self, package: &PackageVariant) -> Result<Vec<String>> {
-        // Install all packages for now, don't get smart about which
-        // already are
-        Ok(package.packages())
+        if package.file {
+            return Ok(package.packages());
+        }
+        self.missing(package)
     }
 
     fn install(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
         if package.file {
-            return Ok(vec![Step::new(Exec {
-                command: String::from("/usr/sbin/pkg"),
-                arguments: vec![String::from("add")]
-                    .into_iter()
-                    .chain(package.extra_args.clone())
-                    .chain(package.packages())
-                    .collect(),
-                ..Default::default()
-            })
-            .as_root()]);
+            return Ok(vec![Self::add_files(package)]);
+        }
+        let missing = self.query(package)?;
+        if missing.is_empty() {
+            return Ok(vec![]);
         }
 
+        // The executor runs the steps before it plans the next action, which asks again
+        self.runner.forget();
+        Ok(Self::install_steps(&package.extra_args, &missing))
+    }
+
+    fn install_all(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
+        if package.file {
+            return Ok(vec![Self::add_files(package)]);
+        }
         Ok(Self::install_steps(
             &package.extra_args,
             &package.packages(),
@@ -189,19 +210,19 @@ mod tests {
     #[test]
     fn install_stops_when_a_dry_run_would_remove_packages() {
         let package = PackageVariant {
-            list: vec![String::from("git")],
+            list: vec![String::from("ripgrep")],
             ..Default::default()
         };
 
-        let steps = BsdPkg::default()
+        let steps = with_outdated("")
             .install(&package, &Facts::default())
             .unwrap();
 
         let commands: Vec<String> = steps.iter().map(Step::to_string).collect();
         assert_eq!(
             vec![
-                "Run /usr/sbin/pkg install -n git (as root)",
-                "Run /usr/sbin/pkg install -y git (as root)",
+                "Run /usr/sbin/pkg install -n ripgrep (as root)",
+                "Run /usr/sbin/pkg install -y ripgrep (as root)",
             ],
             commands
         );
@@ -278,5 +299,50 @@ mod tests {
             commands(&steps)
         );
         assert!(nothing.is_empty());
+    }
+
+    #[test]
+    fn present_installs_only_the_missing_packages() {
+        let steps = with_outdated("")
+            .install(&packages(&["git", "vim", "ripgrep"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(
+            vec![
+                "Run /usr/sbin/pkg install -n ripgrep (as root)",
+                "Run /usr/sbin/pkg install -y ripgrep (as root)",
+            ],
+            commands(&steps)
+        );
+    }
+
+    #[test]
+    fn present_does_nothing_when_everything_is_installed() {
+        let steps = with_outdated("")
+            .install(&packages(&["git", "vim"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(Vec::<String>::new(), commands(&steps));
+    }
+
+    /// After `bootstrap` the package manager isn't there yet to ask, so nothing is asked
+    #[test]
+    fn install_all_installs_every_package_without_asking() {
+        use crate::runner::fake::FakeRunner;
+        let provider = BsdPkg {
+            runner: FakeRunner::new().shared(),
+        };
+
+        let steps = provider
+            .install_all(&packages(&["git", "vim"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(
+            vec![
+                "Run /usr/sbin/pkg install -n git vim (as root)",
+                "Run /usr/sbin/pkg install -y git vim (as root)",
+            ],
+            commands(&steps)
+        );
     }
 }

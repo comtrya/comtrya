@@ -87,6 +87,14 @@ impl PackageProvider for Homebrew {
         Ok(vec![brew("install", &package.extra_args, need_installed)])
     }
 
+    fn install_all(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
+        Ok(vec![brew(
+            "install",
+            &package.extra_args,
+            package.packages(),
+        )])
+    }
+
     fn upgrade(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
         let missing = self.query(package)?;
         let outdated = self.outdated(&super::installed(package, &missing))?;
@@ -315,5 +323,20 @@ mod tests {
             vec!["hashicorp/tap/vault"],
             homebrew.query(&package).unwrap()
         );
+    }
+
+    /// After `bootstrap` the package manager isn't there yet to ask, so nothing is asked
+    #[test]
+    fn install_all_installs_every_package_without_asking() {
+        use crate::runner::fake::FakeRunner;
+        let provider = Homebrew {
+            runner: FakeRunner::new().shared(),
+        };
+
+        let planned = provider
+            .install_all(&packages(&["git", "vim"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(vec!["Run brew install git vim"], steps(planned));
     }
 }

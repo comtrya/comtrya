@@ -93,20 +93,30 @@ impl PackageProvider for Snapcraft {
     }
 
     fn query(&self, package: &PackageVariant) -> Result<Vec<String>> {
-        Ok(package.packages())
+        self.missing(package)
     }
 
     fn install(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
-        Ok(vec![Step::new(Exec {
-            command: String::from("snap"),
-            arguments: vec![String::from("install"), String::from("--yes")]
-                .into_iter()
-                .chain(package.extra_args.clone())
-                .chain(package.packages())
-                .collect(),
-            ..Default::default()
-        })
-        .as_root()])
+        let missing = self.query(package)?;
+        if missing.is_empty() {
+            return Ok(vec![]);
+        }
+
+        // The executor runs the step before it plans the next action, which asks again
+        self.runner.forget();
+        Ok(vec![Self::snap(
+            &["install", "--yes"],
+            &package.extra_args,
+            missing,
+        )])
+    }
+
+    fn install_all(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
+        Ok(vec![Self::snap(
+            &["install", "--yes"],
+            &package.extra_args,
+            package.packages(),
+        )])
     }
 
     /// Outdated snaps are what `snap refresh --list` names. snapd asks the store for it, there
@@ -151,28 +161,9 @@ impl PackageProvider for Snapcraft {
 
 #[cfg(test)]
 mod test {
-    use crate::actions::package::providers::PackageProviders;
     use crate::contexts::Facts;
 
     use super::*;
-
-    #[test]
-    fn test_install() {
-        let snapcraft = Snapcraft::default();
-        let facts = Facts::default();
-        let steps = snapcraft.install(
-            &PackageVariant {
-                name: Some(String::from("")),
-                list: vec![],
-                extra_args: vec![],
-                provider: Some(PackageProviders::Snapcraft),
-                file: false,
-            },
-            &facts,
-        );
-
-        assert_eq!(steps.unwrap().len(), 1);
-    }
 
     /// snap with core22 and firefox installed, and `refresh` from `snap refresh --list`
     fn with_refreshes(refresh: &str) -> Snapcraft {
@@ -243,5 +234,44 @@ mod test {
 
         assert_eq!(vec!["Run snap remove firefox (as root)"], commands(&steps));
         assert!(nothing.is_empty());
+    }
+
+    #[test]
+    fn present_installs_only_the_missing_packages() {
+        let steps = with_refreshes("")
+            .install(&packages(&["core22", "firefox", "htop"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(
+            vec!["Run snap install --yes htop (as root)"],
+            commands(&steps)
+        );
+    }
+
+    #[test]
+    fn present_does_nothing_when_everything_is_installed() {
+        let steps = with_refreshes("")
+            .install(&packages(&["core22", "firefox"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(Vec::<String>::new(), commands(&steps));
+    }
+
+    /// After `bootstrap` the package manager isn't there yet to ask, so nothing is asked
+    #[test]
+    fn install_all_installs_every_package_without_asking() {
+        use crate::runner::fake::FakeRunner;
+        let provider = Snapcraft {
+            runner: FakeRunner::new().shared(),
+        };
+
+        let steps = provider
+            .install_all(&packages(&["git", "vim"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(
+            vec!["Run snap install --yes git vim (as root)"],
+            commands(&steps)
+        );
     }
 }
