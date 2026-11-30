@@ -268,8 +268,13 @@ impl<'a> Run<'a> {
     fn run_action(&self, manifest: &Manifest, action: &dyn Action, cx: &PlanCx) -> bool {
         let registered = self.registers().clone();
         let cx = cx.with_registered(&registered);
-        let steps = match action.plan(manifest, &cx) {
-            Ok(steps) => steps,
+        let steps = match action.plan_if_applies(manifest, &cx) {
+            Ok(Some(steps)) => steps,
+            Ok(None) => {
+                self.observer
+                    .on(&Event::ActionSkipped(ActionSkip::WhereFalse));
+                return true;
+            }
             Err(error) => {
                 self.observer.on(&Event::ActionPlanFailed(&error));
                 return false;
