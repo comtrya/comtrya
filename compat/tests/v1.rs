@@ -105,8 +105,7 @@ fn manifest_dirs() -> Vec<PathBuf> {
 
 /// Intended differences to the release, as (manifest directory, manifest name)
 fn known_differences() -> Vec<(&'static str, &'static str)> {
-    // `state` of package.install is new in 0.13.0, 0.12.0 ignores it
-    vec![("v1", "package-states")]
+    vec![]
 }
 
 /// Drops `null` fields and empty objects, so a new optional field, or a removed one that was

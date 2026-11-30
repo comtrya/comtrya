@@ -1,5 +1,4 @@
-# `state` is new in 0.13.0: 0.12.0 warns about the unknown key and installs, so this manifest is
-# a known difference
+# `state` of package.install, new in 0.13.0
 actions:
   - action: package.install
     list: [git, ripgrep]
