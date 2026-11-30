@@ -125,8 +125,10 @@ impl Action for Deferred {
 
     fn plan(&self, manifest: &Manifest, cx: &PlanCx) -> Result<Vec<Step>> {
         let action = self.read(cx)?;
+        // After planning, so the summary is of the variant that applies
+        let steps = action.plan(manifest, cx);
         let _ = self.summary.set(action.summarize());
-        action.plan(manifest, cx)
+        steps
     }
 
     fn continue_on_error(&self) -> bool {

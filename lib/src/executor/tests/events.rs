@@ -70,3 +70,108 @@ fn lines_a_program_prints_are_events() {
     lines.sort();
     assert_eq!(vec!["Stderr two", "Stdout one"], lines);
 }
+
+/// The summaries of the actions that changed something, when the manifests below `dir` run
+fn summaries(dir: &Path, loaded: Loaded) -> Vec<String> {
+    let summaries = std::sync::Mutex::new(vec![]);
+    let record = |event: &Event| {
+        if let Event::ActionDone {
+            summary: Some(summary),
+        } = event
+        {
+            summaries.lock().unwrap().push(summary.clone());
+        }
+    };
+    let options = Options {
+        observer: &record,
+        ..Default::default()
+    };
+
+    run(loaded, dir, PlanCx::empty(), &options);
+    summaries.into_inner().unwrap()
+}
+
+/// A `directory.create` of `<dir>/action` with a variant for `<dir>/variant` whose `where` is
+/// true, in manifest `version`. Version 1 variants repeat every field
+fn with_variant(dir: &Path, version: u32) -> String {
+    // Single quotes: a Windows path in double quotes would read `\U…` as an escape
+    let action = dir.join("action");
+    let variant = dir.join("variant");
+    format!(
+        "version: {version}\nactions:\n  - action: directory.create\n    path: '{}'\n    variants:\n      - where: \"true\"\n        path: '{}'\n",
+        action.display(),
+        variant.display()
+    )
+}
+
+/// The manifests `(name, contents)`, loaded from files below `dir`
+fn loaded(dir: &Path, manifests: &[(&str, &str)]) -> Loaded {
+    let manifest_dir = dir.join("manifests");
+    std::fs::create_dir_all(&manifest_dir).unwrap();
+    for (name, contents) in manifests {
+        std::fs::write(manifest_dir.join(format!("{name}.yaml")), contents).unwrap();
+    }
+    let loaded = crate::manifests::load_all(manifest_dir, &crate::contexts::Contexts::default());
+    assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+    loaded
+}
+
+#[test]
+fn the_summary_is_of_the_variant_that_applies_in_version_1() {
+    let dir = tempfile::tempdir().unwrap();
+    let loaded = loaded(dir.path(), &[("a", &with_variant(dir.path(), 1))]);
+
+    let summaries = summaries(dir.path(), loaded);
+
+    let variant = dir.path().join("variant");
+    assert_eq!(
+        vec![format!("Create directory {}", variant.display())],
+        summaries
+    );
+    assert!(variant.is_dir());
+}
+
+#[test]
+fn the_summary_is_of_the_variant_that_applies_in_version_2() {
+    let dir = tempfile::tempdir().unwrap();
+    let loaded = loaded(dir.path(), &[("a", &with_variant(dir.path(), 2))]);
+
+    let summaries = summaries(dir.path(), loaded);
+
+    let variant = dir.path().join("variant");
+    assert_eq!(
+        vec![format!("Create directory {}", variant.display())],
+        summaries
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_summary_is_of_the_variant_that_applies_when_the_action_reads_registered_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().display();
+    let manifest = format!(
+        "version: 2\nactions:\n  - action: command.run\n    command: echo\n    args: [x]\n    register: x\n  - action: directory.create\n    path: \"{base}/action-{{{{ registered.x.stdout }}}}\"\n    variants:\n      - where: \"true\"\n        path: \"{base}/variant-{{{{ registered.x.stdout }}}}\"\n"
+    );
+    let loaded = loaded(dir.path(), &[("a", &manifest)]);
+
+    let summaries = summaries(dir.path(), loaded);
+
+    let variant = dir.path().join("variant-x");
+    assert_eq!(
+        format!("Create directory {}", variant.display()),
+        summaries[1]
+    );
+}
+
+#[test]
+fn a_title_wins_over_the_summary_of_the_variant() {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = with_variant(dir.path(), 2).replace(
+        "  - action: directory.create\n",
+        "  - action: directory.create\n    title: a directory\n",
+    );
+    let loaded = loaded(dir.path(), &[("a", &manifest)]);
+
+    assert_eq!(vec!["a directory"], summaries(dir.path(), loaded));
+}
