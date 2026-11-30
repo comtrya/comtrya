@@ -10,6 +10,10 @@
 //! - Values that are one unquoted `{{ … }}` get quotes, since format 2 reads the file before it
 //!   renders templates.
 //!
+//! When nothing but `version` changes, which is the case for most manifests, the file keeps its
+//! text and comments, and only gets the `version` line. Otherwise it's written anew, without
+//! comments.
+//!
 //! The upgrade is checked: both versions are loaded with the same contexts and have to mean the
 //! same, otherwise nothing is upgraded. A file whose templates aren't values, like `{% if %}`
 //! around keys, can't be upgraded and is refused with the line that fails.
@@ -26,6 +30,8 @@ mod quote;
 mod sources;
 #[cfg(test)]
 mod tests;
+/// The original text with a `version` line
+mod text;
 
 use super::load::parse;
 use super::v2;
@@ -49,6 +55,10 @@ pub enum UpgradeError {
     /// The file can't be read
     #[error("the file can't be read: {0}")]
     Read(#[source] std::io::Error),
+
+    /// The file has keys a manifest doesn't have, like a config file kept next to manifests
+    #[error("it doesn't look like a manifest: {0}")]
+    NotAManifest(String),
 
     /// The file is already format 2, or newer
     #[error("it already uses manifest version {0}")]
@@ -100,19 +110,60 @@ pub fn upgrade_text(
             "a manifest has to be a map of keys",
         )));
     };
+    only_manifest_keys(&fields)?;
     check_version(&fields)?;
     no_templates_in_where(&Value::Mapping(fields.clone()), "")?;
 
-    let mut warnings = comments(text);
+    let mut original = fields.clone();
+    original.remove("version");
+    let mut warnings = vec![];
     rewrite_actions(&mut fields, &mut warnings)?;
     let upgraded = with_version_2(fields);
 
-    let upgraded_text = write(&upgraded, toml)?;
+    let kept = (original == upgraded_without_version(&upgraded))
+        .then(|| text::with_version_line(&quoted, toml))
+        .filter(|kept| parse(kept, path).is_ok_and(|kept: Value| kept == upgraded));
+    let upgraded_text = if let Some(kept) = kept {
+        kept
+    } else {
+        warnings.splice(0..0, comments(text));
+        write(&upgraded, toml)?
+    };
     check::same_meaning(text, &upgraded, path, contexts)?;
     Ok(Upgraded {
         text: upgraded_text,
         warnings,
     })
+}
+
+/// Fails on top-level keys that a manifest doesn't have. Such a file is likely no manifest, like
+/// a config file next to the manifests, which `--write` would rewrite; a misspelled key has to be
+/// fixed first
+fn only_manifest_keys(fields: &Mapping) -> Result<(), UpgradeError> {
+    let known = super::schema_keys(schemars::schema_for!(super::Manifest));
+    let unknown: Vec<String> = fields
+        .keys()
+        .map(|key| key.as_str().unwrap_or("?"))
+        .filter(|key| !known.iter().any(|known| known == key))
+        .map(|key| format!("`{key}`"))
+        .collect();
+    match unknown.as_slice() {
+        [] => Ok(()),
+        [key] => Err(UpgradeError::NotAManifest(format!(
+            "{key} isn't a manifest key"
+        ))),
+        keys => Err(UpgradeError::NotAManifest(format!(
+            "{} aren't manifest keys",
+            keys.join(", ")
+        ))),
+    }
+}
+
+/// `upgraded` without its `version`, to compare with the original
+fn upgraded_without_version(upgraded: &Value) -> Mapping {
+    let mut fields = upgraded.as_mapping().cloned().unwrap_or_default();
+    fields.remove("version");
+    fields
 }
 
 /// Whether `path` is a TOML file, otherwise it's YAML
