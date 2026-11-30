@@ -135,6 +135,7 @@ mod test {
         );
         assert_eq!(
             vec![
+                "cache_dir",
                 "config_dir",
                 "data_dir",
                 "data_local_dir",
