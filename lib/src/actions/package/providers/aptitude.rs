@@ -16,7 +16,8 @@ use std::sync::Arc;
 use tracing::warn;
 use which::which;
 
-/// apt, as `aptitude`, `apt` or `apt-get`. Always runs `apt install`, which skips installed packages
+/// apt, as `aptitude`, `apt` or `apt-get`. Installs only the missing packages, and reads the
+/// package lists first when they don't have one of them
 #[derive(Clone)]
 pub struct Aptitude {
     /// Runs `dpkg-query` and `apt list` to find the installed and the upgradable packages
@@ -59,6 +60,46 @@ impl Aptitude {
             .filter(|p| upgradable.contains(*p))
             .cloned()
             .collect())
+    }
+
+    /// The `packages` that apt's package lists don't have, like on a fresh system before the
+    /// first `apt update`. `apt-cache policy` prints nothing for a package it doesn't know, and
+    /// `Candidate: (none)` for one it knows only by name
+    fn unknown(&self, packages: &[String]) -> Result<Vec<String>> {
+        if packages.is_empty() {
+            return Ok(vec![]);
+        }
+
+        let command = CommandSpec::new("apt-cache")
+            .arg("policy")
+            .args(packages.iter().cloned());
+        let output = super::query(&*self.runner, &command)?;
+        let policy = String::from_utf8_lossy(&output.stdout);
+        let known = with_candidate(&policy);
+        Ok(packages
+            .iter()
+            .filter(|p| !known.contains(p.as_str()))
+            .cloned()
+            .collect())
+    }
+
+    /// `apt install` for `targets`, after `apt update` if the package lists don't have some of
+    /// the `missing` ones. Local `.deb` files aren't in the lists
+    fn install_steps(
+        &self,
+        package: &PackageVariant,
+        targets: Vec<String>,
+        missing: &[String],
+    ) -> Result<Vec<Step>> {
+        let mut steps = vec![];
+        if !package.file && !self.unknown(missing)?.is_empty() {
+            steps.push(self.apt_update());
+        }
+
+        // The executor runs the steps before it plans the next action, which asks again
+        self.runner.forget();
+        steps.push(self.install_step(package, targets));
+        Ok(steps)
     }
 
     /// `apt install` for the packages
@@ -116,6 +157,23 @@ impl Aptitude {
             .unwrap_or_else(|| utilities::sha256(&key.url));
         format!("/usr/share/keyrings/{key_name}.asc")
     }
+}
+
+/// The packages in the output of `apt-cache policy` that have a version to install: each
+/// package is a line `name:`, followed by indented lines like `Candidate: 7.88.1-10`
+fn with_candidate(policy: &str) -> std::collections::HashSet<&str> {
+    let mut known = std::collections::HashSet::new();
+    let mut current = None;
+    for line in policy.lines() {
+        if !line.starts_with(char::is_whitespace) {
+            current = line.strip_suffix(':');
+        } else if let Some(candidate) = line.trim().strip_prefix("Candidate:") {
+            if candidate.trim() != "(none)" {
+                known.extend(current);
+            }
+        }
+    }
+    known
 }
 
 /// A repository in the one-line format `<uri> <suite> [<component>...]`,
@@ -290,9 +348,7 @@ impl PackageProvider for Aptitude {
             return Ok(vec![]);
         }
 
-        // The executor runs the step before it plans the next action, which asks again
-        self.runner.forget();
-        Ok(vec![self.install_step(package, missing)])
+        self.install_steps(package, missing.clone(), &missing)
     }
 
     /// `apt install` installs the missing packages and upgrades the outdated ones alike
@@ -308,9 +364,7 @@ impl PackageProvider for Aptitude {
             return Ok(vec![]);
         }
 
-        // The executor runs the step before it plans the next action, which asks again
-        self.runner.forget();
-        Ok(vec![self.install_step(package, targets)])
+        self.install_steps(package, targets, &missing)
     }
 
     fn remove(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
@@ -478,8 +532,16 @@ mod test {
     }
 
     /// apt with `git` and `vim` installed, `curl` removed but configured, and `apt list
-    /// --upgradable` answering `upgradable`
+    /// --upgradable` answering `upgradable`. Its package lists know `curl`
     fn installed_git_and_vim(upgradable: &str) -> Aptitude {
+        with_lists(upgradable, CURL_POLICY)
+    }
+
+    /// What `apt-cache policy curl` prints when the package lists have `curl`
+    const CURL_POLICY: &str = "curl:\n  Installed: (none)\n  Candidate: 7.88.1-10+deb12u15\n  Version table:\n     7.88.1-10+deb12u15 500\n        500 http://deb.debian.org/debian bookworm/main arm64 Packages\n";
+
+    /// Like [`installed_git_and_vim`], with `apt-cache policy curl` answering `policy`
+    fn with_lists(upgradable: &str, policy: &str) -> Aptitude {
         use crate::runner::fake::{succeeds, FakeRunner};
 
         Aptitude {
@@ -492,6 +554,7 @@ mod test {
                     "apt list --upgradable",
                     succeeds(&format!("Listing...\n{upgradable}")),
                 )
+                .answer("apt-cache policy curl", succeeds(policy))
                 .shared(),
         }
     }
@@ -560,5 +623,57 @@ mod test {
             .unwrap();
 
         assert_eq!(Vec::<String>::new(), commands(&steps));
+    }
+
+    #[test]
+    fn present_reads_the_package_lists_first_when_apt_doesnt_know_a_package() {
+        // A fresh system: the package lists are empty, `apt-cache policy` prints nothing
+        let steps = with_lists("", "")
+            .install(&packages(&["git", "curl"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(
+            vec!["Run apt update", "Run apt install --yes curl"],
+            commands(&steps)
+        );
+        assert!(steps.iter().all(|step| step.run_as == RunAs::Root));
+    }
+
+    #[test]
+    fn a_package_apt_knows_only_by_name_counts_as_unknown() {
+        let steps = with_lists("", "curl:\n  Installed: (none)\n  Candidate: (none)\n")
+            .install(&packages(&["curl"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(
+            vec!["Run apt update", "Run apt install --yes curl"],
+            commands(&steps)
+        );
+    }
+
+    #[test]
+    fn latest_reads_the_package_lists_first_when_apt_doesnt_know_a_missing_package() {
+        let steps = with_lists("vim/stable 2:9.1 amd64 [upgradable from: 2:9.0]\n", "")
+            .upgrade(&packages(&["vim", "curl"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(
+            vec!["Run apt update", "Run apt install --yes vim curl"],
+            commands(&steps)
+        );
+    }
+
+    #[test]
+    fn a_local_deb_file_doesnt_ask_the_package_lists() {
+        let file = PackageVariant {
+            file: true,
+            ..packages(&["./tool.deb"])
+        };
+
+        let steps = with_lists("", "")
+            .install(&file, &Facts::default())
+            .unwrap();
+
+        assert_eq!(vec!["Run apt install --yes ./tool.deb"], commands(&steps));
     }
 }
