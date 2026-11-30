@@ -161,7 +161,7 @@ Every provider can do `latest` and `absent`. How each one finds out:
 | Provider | Installed          | Outdated                                          | Upgrade with                 | Remove with              |
 |:---------|:-------------------|:--------------------------------------------------|:-----------------------------|:-------------------------|
 | homebrew | Cellar, Caskroom   | `brew outdated`                                   | `brew upgrade`               | `brew uninstall`         |
-| aptitude | `dpkg-query`       | `apt list --upgradable`                           | `apt install`                | `apt remove`             |
+| aptitude | `dpkg-query`       | `apt list --upgradable`                           | `apt-get install`            | `apt-get remove`         |
 | dnf      | `rpm -q -a`        | `dnf list --upgrades`                             | `dnf upgrade`                | `dnf remove`             |
 | pacman   | `pacman -Q`        | `pacman -Q -u`                                    | `pacman -S --needed`         | `pacman -R`              |
 | yay/paru | `pacman -Q`        | `pacman -Q -u`, and `yay -Q -u -a` for the AUR    | `yay -S` / `paru -S`         | `yay -R` / `paru -R`     |
@@ -174,7 +174,9 @@ Every provider can do `latest` and `absent`. How each one finds out:
 | snap     | `snap list`        | `snap refresh --list` (asks the store)            | `snap refresh`               | `snap remove`            |
 | luarocks | `luarocks list`    | `luarocks list --outdated` (asks the rocks server) | `luarocks install`           | `luarocks remove`        |
 
-Outdated means newer than what the package manager knows of: comtrya doesn't refresh the package lists first, except that apt runs `apt update` once before installing a package its lists don't have, like on a fresh system. Refresh them yourself if you want the newest versions, e.g. `apt update`, `dnf makecache` or `port selfupdate` with `command.run` before. snap and luarocks have no local lists, they ask their server. On Arch, sync and upgrade the whole system with `pacman -Syu` instead: Arch doesn't support upgrading single packages against newer package lists. `extra_args` are used for installs and upgrades, not for removing; luarocks keeps the tree arguments (`--local`, `--tree`) for removing too. `file: true` only works with `state: present`.
+Outdated means newer than what the package manager knows of: comtrya doesn't refresh the package lists first, except that apt runs `apt-get update` once before installing a package its lists don't have, like on a fresh system. Refresh them yourself if you want the newest versions, e.g. `apt-get update`, `dnf makecache` or `port selfupdate` with `command.run` before. snap and luarocks have no local lists, they ask their server. On Arch, sync and upgrade the whole system with `pacman -Syu` instead: Arch doesn't support upgrading single packages against newer package lists. `extra_args` are used for installs and upgrades, not for removing; luarocks keeps the tree arguments (`--local`, `--tree`) for removing too. `file: true` only works with `state: present`.
+
+apt installs, removes and refreshes with `apt-get`, whose command line is stable for scripts (up to 0.12.0 it was `apt`), and doesn't keep the downloaded packages. A sudoers rule that lets comtrya run only `apt` without a password needs `apt-get` too.
 
 ### Local package install support
 
@@ -213,7 +215,7 @@ If you would like to have this feature supported on another package provider, pl
 
 ### apt (Debian, Ubuntu)
 
-For apt, `name` is the repository in the one-line format `<uri> <suite> [<component>...]`. Comtrya writes it as a [deb822](https://manpages.debian.org/stable/apt/sources.list.5.en.html) file to `/etc/apt/sources.list.d/comtrya-<uri>.sources` and runs `apt update`. If a `key` is given, it's downloaded to `/usr/share/keyrings/<name>.asc` and used as `Signed-By`.
+For apt, `name` is the repository in the one-line format `<uri> <suite> [<component>...]`. Comtrya writes it as a [deb822](https://manpages.debian.org/stable/apt/sources.list.5.en.html) file to `/etc/apt/sources.list.d/comtrya-<uri>.sources` and runs `apt-get update`. If a `key` is given, it's downloaded to `/usr/share/keyrings/<name>.asc` and used as `Signed-By`.
 
 ```yaml
 - action: package.repository
