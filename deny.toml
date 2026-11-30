@@ -15,6 +15,12 @@ ignore = [
     # 0.7, which age doesn't use yet (0.12.1 is its latest release, 2026-11). comtrya decrypts
     # with a passphrase (scrypt) and never with p256 recipients, so no secret goes through it
     { id = "RUSTSEC-2026-0387", reason = "age 0.12 pulls crypto-bigint 0.5 via p256, which comtrya doesn't use" },
+    # curve25519-dalek 4.1 (age 0.12 -> x25519-dalek 2) can compute wrong results in its
+    # AVX-512 backend. Fixed only in 5.1.0, which age doesn't use yet (0.12.1 is its latest
+    # release, 2026-11). comtrya decrypts with a passphrase (scrypt) and never with x25519
+    # recipients, so no curve25519 math runs; x25519 (x-only) isn't affected either, and 4.1
+    # picks the AVX-512 backend only when built with nightly, comtrya's releases use stable
+    { id = "RUSTSEC-2026-0620", reason = "age 0.12 pulls curve25519-dalek 4.1 via x25519-dalek, which comtrya doesn't use" },
 ]
 
 [licenses]
