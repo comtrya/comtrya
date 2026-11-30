@@ -94,9 +94,13 @@ fn summaries(dir: &Path, loaded: Loaded) -> Vec<String> {
 /// A `directory.create` of `<dir>/action` with a variant for `<dir>/variant` whose `where` is
 /// true, in manifest `version`. Version 1 variants repeat every field
 fn with_variant(dir: &Path, version: u32) -> String {
-    let base = dir.display();
+    // Single quotes: a Windows path in double quotes would read `\U…` as an escape
+    let action = dir.join("action");
+    let variant = dir.join("variant");
     format!(
-        "version: {version}\nactions:\n  - action: directory.create\n    path: \"{base}/action\"\n    variants:\n      - where: \"true\"\n        path: \"{base}/variant\"\n"
+        "version: {version}\nactions:\n  - action: directory.create\n    path: '{}'\n    variants:\n      - where: \"true\"\n        path: '{}'\n",
+        action.display(),
+        variant.display()
     )
 }
 
