@@ -149,14 +149,25 @@ impl PackageProvider for Dnf {
     }
 
     fn query(&self, package: &PackageVariant) -> Result<Vec<String>> {
-        Ok(package.packages())
+        self.missing(package)
     }
 
     fn install(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
+        let missing = self.query(package)?;
+        if missing.is_empty() {
+            return Ok(vec![]);
+        }
+
+        // The executor runs the step before it plans the next action, which asks again
+        self.runner.forget();
+        Ok(vec![Self::dnf("install", &package.extra_args, missing)])
+    }
+
+    fn install_all(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
         Ok(vec![Self::dnf(
             "install",
             &package.extra_args,
-            self.query(package)?,
+            package.packages(),
         )])
     }
 
@@ -305,5 +316,47 @@ mod test {
             commands(&steps)
         );
         assert!(nothing.is_empty());
+    }
+
+    #[test]
+    fn present_installs_only_the_missing_packages() {
+        let steps = installed_git_and_vim("")
+            .install(
+                &packages(&["git", "vim-enhanced", "ripgrep"]),
+                &Facts::default(),
+            )
+            .unwrap();
+
+        assert_eq!(
+            vec!["Run dnf install --assumeyes --quiet ripgrep (as root)"],
+            commands(&steps)
+        );
+    }
+
+    #[test]
+    fn present_does_nothing_when_everything_is_installed() {
+        let steps = installed_git_and_vim("")
+            .install(&packages(&["git", "vim-enhanced"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(Vec::<String>::new(), commands(&steps));
+    }
+
+    /// After `bootstrap` the package manager isn't there yet to ask, so nothing is asked
+    #[test]
+    fn install_all_installs_every_package_without_asking() {
+        use crate::runner::fake::FakeRunner;
+        let provider = Dnf {
+            runner: FakeRunner::new().shared(),
+        };
+
+        let steps = provider
+            .install_all(&packages(&["git", "vim"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(
+            vec!["Run dnf install --assumeyes --quiet git vim (as root)"],
+            commands(&steps)
+        );
     }
 }

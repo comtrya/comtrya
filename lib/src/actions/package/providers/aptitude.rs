@@ -275,12 +275,24 @@ impl PackageProvider for Aptitude {
         Ok(steps)
     }
 
+    /// The missing packages. Local `.deb` files are always installed, dpkg knows them by
+    /// their package name only
     fn query(&self, package: &PackageVariant) -> Result<Vec<String>> {
-        Ok(package.packages())
+        if package.file {
+            return Ok(package.packages());
+        }
+        self.missing(package)
     }
 
     fn install(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
-        Ok(vec![self.install_step(package, package.packages())])
+        let missing = self.query(package)?;
+        if missing.is_empty() {
+            return Ok(vec![]);
+        }
+
+        // The executor runs the step before it plans the next action, which asks again
+        self.runner.forget();
+        Ok(vec![self.install_step(package, missing)])
     }
 
     /// `apt install` installs the missing packages and upgrades the outdated ones alike
@@ -454,14 +466,8 @@ mod test {
             .add_repository(&repository, &Facts::default())
             .unwrap();
         steps.extend(
-            Aptitude::default()
-                .install(
-                    &PackageVariant {
-                        list: vec![String::from("git")],
-                        ..Default::default()
-                    },
-                    &Facts::default(),
-                )
+            installed_git_and_vim("")
+                .install(&packages(&["curl"]), &Facts::default())
                 .unwrap(),
         );
 
@@ -536,5 +542,23 @@ mod test {
         assert_eq!(vec!["Run apt remove --yes vim"], commands(&steps));
         assert_eq!(RunAs::Root, steps[0].run_as);
         assert!(nothing.is_empty());
+    }
+
+    #[test]
+    fn present_installs_only_the_missing_packages() {
+        let steps = installed_git_and_vim("")
+            .install(&packages(&["git", "vim", "curl"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(vec!["Run apt install --yes curl"], commands(&steps));
+    }
+
+    #[test]
+    fn present_does_nothing_when_everything_is_installed() {
+        let steps = installed_git_and_vim("")
+            .install(&packages(&["git", "vim"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(Vec::<String>::new(), commands(&steps));
     }
 }

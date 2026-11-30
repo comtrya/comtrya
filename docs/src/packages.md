@@ -142,7 +142,7 @@ Some package manager providers can implement a `bootstrap` method that will auto
 | `latest`  | Installs missing packages and upgrades installed ones that have a newer version        |
 | `absent`  | Removes installed packages                                                             |
 
-Packages that are already as asked are left alone, so a second run, or `--dry-run`, has nothing to do.
+Packages that are already as asked are left alone, so a second run, or `--dry-run`, has nothing to do. Local package files (`file: true`) are installed on every run: the package manager knows installed packages by name, not by file.
 
 ```yaml
 # Keep these up to date

@@ -90,7 +90,7 @@ fn install(
         });
     }
 
-    steps.append(&mut provider.install(variant, cx.facts)?);
+    steps.append(&mut provider.install_all(variant, cx.facts)?);
     Ok(steps)
 }
 

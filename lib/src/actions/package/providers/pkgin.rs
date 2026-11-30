@@ -107,14 +107,22 @@ impl PackageProvider for Pkgin {
         Ok(vec![])
     }
 
-    // TODO: Handle query pkgs with pkgin search
     fn query(&self, package: &PackageVariant) -> Result<Vec<String>> {
-        // Install all packages for now, don't get smart about which
-        // already are
-        Ok(package.packages())
+        self.missing(package)
     }
 
     fn install(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
+        let missing = self.query(package)?;
+        if missing.is_empty() {
+            return Ok(vec![]);
+        }
+
+        // The executor runs the step before it plans the next action, which asks again
+        self.runner.forget();
+        Ok(Self::install_steps(&package.extra_args, &missing))
+    }
+
+    fn install_all(&self, package: &PackageVariant, _facts: &Facts) -> Result<Vec<Step>> {
         Ok(Self::install_steps(
             &package.extra_args,
             &package.packages(),
@@ -171,19 +179,19 @@ mod tests {
         use crate::atoms::Atom;
 
         let package = PackageVariant {
-            list: vec![String::from("git")],
+            list: vec![String::from("ripgrep")],
             ..Default::default()
         };
 
-        let steps = Pkgin::default()
+        let steps = with_outdated("")
             .install(&package, &Facts::default())
             .unwrap();
 
         let commands: Vec<String> = steps.iter().map(Step::to_string).collect();
         assert_eq!(
             vec![
-                "Run /usr/pkg/bin/pkgin -n install git (as root)",
-                "Run /usr/pkg/bin/pkgin -y install git (as root)",
+                "Run /usr/pkg/bin/pkgin -n install ripgrep (as root)",
+                "Run /usr/pkg/bin/pkgin -y install ripgrep (as root)",
             ],
             commands
         );
@@ -274,5 +282,50 @@ mod tests {
             commands(&steps)
         );
         assert!(nothing.is_empty());
+    }
+
+    #[test]
+    fn present_installs_only_the_missing_packages() {
+        let steps = with_outdated("")
+            .install(&packages(&["git", "vim", "ripgrep"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(
+            vec![
+                "Run /usr/pkg/bin/pkgin -n install ripgrep (as root)",
+                "Run /usr/pkg/bin/pkgin -y install ripgrep (as root)",
+            ],
+            commands(&steps)
+        );
+    }
+
+    #[test]
+    fn present_does_nothing_when_everything_is_installed() {
+        let steps = with_outdated("")
+            .install(&packages(&["git", "vim"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(Vec::<String>::new(), commands(&steps));
+    }
+
+    /// After `bootstrap` the package manager isn't there yet to ask, so nothing is asked
+    #[test]
+    fn install_all_installs_every_package_without_asking() {
+        use crate::runner::fake::FakeRunner;
+        let provider = Pkgin {
+            runner: FakeRunner::new().shared(),
+        };
+
+        let steps = provider
+            .install_all(&packages(&["git", "vim"]), &Facts::default())
+            .unwrap();
+
+        assert_eq!(
+            vec![
+                "Run /usr/pkg/bin/pkgin -n install git vim (as root)",
+                "Run /usr/pkg/bin/pkgin -y install git vim (as root)",
+            ],
+            commands(&steps)
+        );
     }
 }
