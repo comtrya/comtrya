@@ -228,31 +228,36 @@ be specified.*
 
 ## file.link
 
-Create a symlink for files. This action can be used to symlink a single file or files in a directory.
+Creates a symlink at `to` that points to `from`, like `ln -s from to`. It can link a single file,
+a whole directory, or each entry of a directory.
 
-| Key      | Type    | Optional | Description                       |
-|:---------|:--------|:---------|:----------------------------------|
-| action   | string  | no       | `file.link`                       |
-| from     | string  | no       | symlink location                  |
-| to       | string  | no       | symlink points to                 |
-| walk dir | boolean | yes      | Walk diles in directory           |
-|          |         |          | default: `false`                  |
-| source   | string  | yes      | Used in conjunction with walk dir |
-|          |         |          | in liue of `from`                 |
+| Key      | Type    | Optional | Description                                              |
+|:---------|:--------|:---------|:---------------------------------------------------------|
+| action   | string  | no       | `file.link`                                              |
+| from     | string  | no       | what the link points to, below the manifest's `files` directory, or an absolute path |
+| to       | string  | no       | where the link is created                                |
+| walk_dir | boolean | yes      | link each entry of the `from` directory into the `to` directory, instead of the directory itself |
+|          |         |          | default: `false`                                         |
 
+Version 1 manifests also take `source` for `from` and `target` for `to`; [version 2](./manifests-v2.md) only takes `from` and `to`.
+
+- Missing parent directories of `to` are created.
+- An existing link at `to` that points elsewhere, or nowhere, is replaced.
+- A regular file or directory at `to` is never replaced, so nothing is lost: the link is skipped with a warning. Move it away and apply again.
+- An absolute `from` may be made by an earlier action in the same run, e.g. a program it unpacks. If it still doesn't exist, the link is skipped with a warning.
 
 ### Example
 
 ```yaml
-# Symlink for a single file
+# ~/.zshrc links to files/zshrc
 - action: file.link
-  from: /root/symlink
-  to: managed_file
+  from: zshrc
+  to: "{{ user.home_dir }}/.zshrc"
 
-# Symlink for all files in a directory
+# A link in ~/.config/walker for each entry of files/walker
 - action: file.link
-  source: walker
-  target: /tml/walker-123
+  from: walker
+  to: "{{ user.config_dir }}/walker"
   walk_dir: true
 ```
 

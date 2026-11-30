@@ -125,6 +125,12 @@ pub struct ConditionalVariantAction<T> {
     #[serde(skip)]
     #[schemars(skip)]
     pub register: Option<String>,
+
+    /// The summary of the action or variant that applied, once it was planned, for the log line
+    /// after it ran. Before that, the summary is the action's own
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub(crate) planned: std::sync::OnceLock<String>,
 }
 
 /// Another version of an action, used instead of it when its `where` is true
@@ -153,6 +159,7 @@ where
     fn summarize(&self) -> String {
         self.title
             .clone()
+            .or_else(|| self.planned.get().cloned())
             .unwrap_or_else(|| self.action.summarize())
     }
 
@@ -182,6 +189,7 @@ where
         let Some(action) = self.select_with(cx.contexts, cx.registered)? else {
             return Ok(vec![]);
         };
+        let _ = self.planned.set(action.summarize());
 
         let steps = action.plan(manifest, cx)?;
         if !action.privileged() {
@@ -439,6 +447,7 @@ actions:
                 continue_on_error: false,
                 title: None,
                 register: None,
+                planned: std::sync::OnceLock::new(),
             }
         }
 

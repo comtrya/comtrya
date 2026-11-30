@@ -77,6 +77,7 @@ impl<T: DeserializeOwned> ConditionalVariantAction<T> {
             action: T::deserialize(Value::Mapping(fields))?,
             title: None,
             register: None,
+            planned: std::sync::OnceLock::new(),
         })
     }
 }
