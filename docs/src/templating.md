@@ -21,7 +21,7 @@ The values available in templates come from contexts. Run `comtrya contexts` to 
 
 | Context             | Contains                                                                                        |
 |:--------------------|:------------------------------------------------------------------------------------------------|
-| `user`              | `username`, `name`, `id`, `home_dir`, `config_dir`, `data_dir`, `data_local_dir`, `document_dir` |
+| `user`              | `username`, `name`, `id`, `home_dir`, `cache_dir`, `config_dir`, `data_dir`, `data_local_dir`, `document_dir` |
 | `os`                | `name`, `family`, `distribution`, `version`, `codename`, `edition`, `bitness`, `arch`, `hostname` |
 | `env`               | All environment variables, e.g. `env.HOME`                                                      |
 | `variables`         | `variables` from `Comtrya.yaml`, and values passed with `-D key=value`                         |

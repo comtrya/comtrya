@@ -1,7 +1,7 @@
 //! The `user` context
 
 use crate::values::Value;
-use dirs::{config_dir, data_dir, data_local_dir, document_dir, home_dir};
+use dirs::{cache_dir, config_dir, data_dir, data_local_dir, document_dir, home_dir};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -16,6 +16,8 @@ pub struct UserFacts {
     pub username: String,
     /// The home directory
     pub home_dir: Option<PathBuf>,
+    /// Where caches go, like `~/.cache`
+    pub cache_dir: Option<PathBuf>,
     /// Where configuration goes, like `~/.config`
     pub config_dir: Option<PathBuf>,
     /// Where data goes, like `~/.local/share`
@@ -34,6 +36,7 @@ impl UserFacts {
             name: whoami::realname().unwrap_or_else(|_| String::from("unknown")),
             username: whoami::username().unwrap_or_else(|_| String::from("unknown")),
             home_dir: home_dir(),
+            cache_dir: cache_dir(),
             config_dir: config_dir(),
             data_dir: data_dir(),
             data_local_dir: data_local_dir(),
@@ -48,6 +51,7 @@ impl UserFacts {
             (String::from("name"), self.name.clone().into()),
             (String::from("username"), self.username.clone().into()),
             (String::from("home_dir"), dir(&self.home_dir)),
+            (String::from("cache_dir"), dir(&self.cache_dir)),
             (String::from("config_dir"), dir(&self.config_dir)),
             (String::from("data_dir"), dir(&self.data_dir)),
             (String::from("data_local_dir"), dir(&self.data_local_dir)),
