@@ -4,6 +4,7 @@
 - [Supported Systems](./supported-systems.md)
 - [Installation](./installation.md)
 - [CLI](./cli.md)
+- [Configuration](./configuration.md)
 - [Commands](./commands.md)
 - [Manifests](./manifests.md)
   - [Actions](./actions.md)
