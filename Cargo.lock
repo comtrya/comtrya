@@ -621,49 +621,11 @@ dependencies = [
 name = "comtrya-compat"
 version = "0.0.0"
 dependencies = [
- "comtrya-lib 0.12.0",
  "comtrya-lib 0.13.0",
+ "comtrya-lib 0.13.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "pretty_assertions",
  "serde_json",
  "serde_yaml_ng",
-]
-
-[[package]]
-name = "comtrya-lib"
-version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "79588b5307e742d3b01c2caf29286705db3c2621848a41a6c2c2e49ab3ef429a"
-dependencies = [
- "age",
- "dirs",
- "flate2",
- "gethostname",
- "gix",
- "hickory-resolver",
- "ignore",
- "normpath",
- "os_info",
- "petgraph",
- "regex",
- "reqwest",
- "rhai",
- "rustls",
- "schemars",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "sha2 0.11.1",
- "similar",
- "strsim",
- "tar",
- "tera",
- "thiserror 2.0.21",
- "tokio",
- "toml 1.1.8+spec-1.1.0",
- "tracing",
- "uzers",
- "which",
- "whoami",
 ]
 
 [[package]]
@@ -695,6 +657,45 @@ dependencies = [
  "strsim",
  "tar",
  "tempfile",
+ "tera",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml 1.1.8+spec-1.1.0",
+ "tracing",
+ "uzers",
+ "which",
+ "whoami",
+]
+
+[[package]]
+name = "comtrya-lib"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10d5846dc9b61bcf91c6e9cfbe1f0d07ca89077bfc905db002523885f38f508a"
+dependencies = [
+ "age",
+ "dirs",
+ "flate2",
+ "gethostname",
+ "gix",
+ "globset",
+ "hickory-resolver",
+ "ignore",
+ "normpath",
+ "os_info",
+ "petgraph",
+ "regex",
+ "reqwest",
+ "rhai",
+ "rustls",
+ "schemars",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2 0.11.1",
+ "similar",
+ "strsim",
+ "tar",
  "tera",
  "thiserror 2.0.21",
  "tokio",
