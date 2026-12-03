@@ -107,12 +107,15 @@ pub struct InvalidGlob {
 pub struct Ignore {
     /// The globs, compiled
     globs: GlobSet,
+    /// Whether to respect gitignore files (.gitignore, git excludes, global Git ignore)
+    respect_gitignore: bool,
 }
 
 impl Default for Ignore {
     fn default() -> Self {
         Self {
             globs: GlobSet::empty(),
+            respect_gitignore: false,
         }
     }
 }
@@ -123,7 +126,7 @@ impl Ignore {
     /// # Errors
     ///
     /// When a glob can't be read, like `zsh/[a` with an unclosed `[`
-    pub fn new<S: AsRef<str>>(globs: &[S]) -> Result<Self, InvalidGlob> {
+    pub fn new<S: AsRef<str>>(globs: &[S], respect_gitignore: bool) -> Result<Self, InvalidGlob> {
         let mut builder = GlobSetBuilder::new();
         for glob in globs {
             let glob = glob.as_ref();
@@ -144,7 +147,7 @@ impl Ignore {
                 .join(", "),
             source,
         })?;
-        Ok(Self { globs })
+        Ok(Self { globs, respect_gitignore })
     }
 
     /// Whether `relative`, a path below the manifest directory, is ignored
@@ -170,6 +173,9 @@ pub fn load_all_ignoring(manifest_path: PathBuf, contexts: &Contexts, ignore: &I
     let skipped = SkippedEntries::new(&manifest_path, ignore.clone());
     WalkBuilder::new(&manifest_path)
         .standard_filters(true)
+        .git_exclude(ignore.respect_gitignore)
+        .git_global(ignore.respect_gitignore)
+        .git_ignore(ignore.respect_gitignore)
         .follow_links(false)
         .same_file_system(true)
         // Arbitrary for now, 9 "should" be enough?
@@ -479,8 +485,8 @@ mod tests {
     }
 
     /// Loads the manifests of `dir`, ignoring what matches `globs`
-    fn load_ignoring(dir: &Path, globs: &[&str]) -> Loaded {
-        let ignore = Ignore::new(globs).unwrap();
+    fn load_ignoring(dir: &Path, globs: &[&str], gitignore: bool) -> Loaded {
+        let ignore = Ignore::new(globs, gitignore).unwrap();
         load_all_ignoring(dir.to_path_buf(), &Contexts::default(), &ignore)
     }
 
