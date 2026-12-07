@@ -98,7 +98,7 @@ whoami = "2.1"
 
 # Only for tests
 assert_cmd = "2.1"
-jsonschema = { version = "0.60", default-features = false }
+jsonschema = { version = "0.63", default-features = false }
 predicates = "3.1"
 pretty_assertions = "1.4"
 tempfile = "3.26"
