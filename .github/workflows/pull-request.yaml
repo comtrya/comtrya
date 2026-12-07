@@ -1,7 +1,7 @@
 name: pull-request
 
 env:
-  MIN_SUPPORTED_RUST_VERSION: "1.88.0"
+  MIN_SUPPORTED_RUST_VERSION: "1.95.0"
 
 on:
   pull_request:

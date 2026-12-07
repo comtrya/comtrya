@@ -15,7 +15,10 @@ use std::sync::Once;
 pub fn install_crypto_provider() {
     static INSTALL: Once = Once::new();
     INSTALL.call_once(|| {
-        // An error only means another provider was installed first, which is fine
+        // An error only means another provider was installed first, which is fine.
+        // rustls 0.23.48 deprecates ring's provider for its lack of post-quantum key
+        // exchange. Moving to aws-lc is a decision of its own, see the module docs
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }
