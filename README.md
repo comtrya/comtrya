@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/src/images/logo-dark.svg">
+    <img src="docs/src/images/logo.svg" alt="Comtrya logo" width="96" height="96">
+  </picture>
+</p>
+
 # Comtrya
 
 [![Latest GitHub Release](https://img.shields.io/github/v/release/comtrya/comtrya?label=Latest&style=for-the-badge)](https://github.com/comtrya/comtrya/releases/latest)
