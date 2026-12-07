@@ -54,7 +54,7 @@ mod unknown_keys;
 mod upgrade;
 /// Manifest format 2
 mod v2;
-pub(crate) use unknown_keys::{closest, schema_keys, unknown_keys};
+pub(crate) use unknown_keys::{closest, schema_keys, unknown_keys, UnknownKey};
 pub use upgrade::{upgrade, upgrade_text, UpgradeError, Upgraded};
 pub(crate) use v2::read_deferred;
 /// Finding the directory with the manifests
