@@ -7,6 +7,7 @@ use super::{
     schedule, Options, Report,
 };
 use crate::helper::Helper;
+use crate::utilities::error_chain;
 use crate::{
     actions::{Action, PlanCx},
     atoms::{self, command::Stream, Atom, Check},
@@ -61,6 +62,10 @@ pub(super) struct Run<'a> {
     registered: Mutex<Registers>,
 }
 
+/// The exit code an action with `register` registers when its program isn't found or can't
+/// start, the one shells use for a command they can't find
+const NOT_STARTED: i32 = 127;
+
 /// What the program of an action with `register` printed, and how it exited
 #[derive(Default)]
 struct Capture {
@@ -82,11 +87,16 @@ impl Capture {
         })
     }
 
-    /// Notes how the program of a step ended: 0, or the code it failed with
+    /// Notes how the program of a step ended: 0, the code it failed with, or
+    /// [`NOT_STARTED`] with the reason as stderr, like a shell does for a missing program
     fn ended(&mut self, result: &atoms::Result<()>) {
         match result {
             Ok(()) => self.exit_code = Some(0),
             Err(atoms::Error::CommandFailed { code, .. }) => self.exit_code = Some(*code),
+            Err(error @ (atoms::Error::CommandNotFound(_) | atoms::Error::Spawn { .. })) => {
+                self.exit_code = Some(NOT_STARTED);
+                self.stderr = vec![error_chain(error)];
+            }
             Err(_) => {}
         }
     }
