@@ -130,6 +130,46 @@ impl Apply {
     }
 }
 
+/// Fails if a name in `selected` matches no manifest, so a typo doesn't end in a run that does
+/// nothing. Manifests that can't be loaded count as known: they fail when they run. The error
+/// lists all unknown names, and suggests the manifests in a directory that have such a name,
+/// like `apps.git` for `git`
+fn no_unknown_names(selected: &[String], loaded: &Loaded) -> anyhow::Result<()> {
+    let known: Vec<&str> = loaded
+        .manifests
+        .keys()
+        .map(String::as_str)
+        .chain(loaded.errors.iter().map(|error| error.name.as_str()))
+        .collect();
+
+    let unknown: Vec<&str> = selected
+        .iter()
+        .map(String::as_str)
+        .filter(|name| !known.contains(name))
+        .collect();
+    if unknown.is_empty() {
+        return Ok(());
+    }
+
+    let mut message = format!("Unknown manifest(s): {}.", unknown.join(", "));
+    let mut hints: Vec<&str> = known
+        .iter()
+        .copied()
+        .filter(|name| {
+            unknown
+                .iter()
+                .any(|unknown| name.ends_with(&format!(".{unknown}")))
+        })
+        .collect();
+    hints.sort_unstable();
+    if !hints.is_empty() {
+        message.push_str(&format!(" Did you mean: {}?", hints.join(", ")));
+    }
+    message.push_str(" `comtrya status` lists all manifests");
+
+    Err(anyhow::anyhow!(message))
+}
+
 /// Set by the first Ctrl-C: the step that's running finishes, nothing starts after it. A
 /// second Ctrl-C quits at once
 fn stop_on_ctrl_c() -> &'static AtomicBool {
@@ -153,9 +193,11 @@ impl ComtryaCommand for Apply {
     #[instrument(skip(self, runtime))]
     fn execute(&self, runtime: &Runtime) -> anyhow::Result<()> {
         let manifest_path = self.manifest_path(runtime)?;
+        let loaded = Self::load(manifest_path.clone(), runtime)?;
+        no_unknown_names(self.selected(runtime), &loaded)?;
 
         let report = executor::run(
-            Self::load(manifest_path.clone(), runtime)?,
+            loaded,
             &manifest_path,
             PlanCx::new(&runtime.facts, &runtime.contexts),
             &Options {
