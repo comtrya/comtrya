@@ -1,19 +1,19 @@
 //! `file.copy`: writes a file from the manifest's `files` directory, optionally rendered,
 //! decrypted or piped through a command
 
-use super::{change_owner, create_parent, default_chmod, from_octal, FileAction, OctalMode};
+use super::template::render;
+use super::{
+    change_owner, create_parent, default_chmod, from_octal, source_dir, FileAction, OctalMode,
+};
 use crate::actions::{Action, Error, PlanCx, Result};
+use crate::atoms;
 use crate::atoms::file::{Chmod, Create, Decrypt, SetContents};
-use crate::atoms::{self, BoxError};
-use crate::contexts::{to_tera, Contexts};
+use crate::contexts::Contexts;
 use crate::manifests::Manifest;
 use crate::steps::Step;
-use crate::tera_functions::register_functions;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::error::Error as StdError;
 use std::path::{Path, PathBuf};
-use tera::Tera;
 
 /// Copies a file from the manifest's `files` directory, when its contents differ. Always with
 /// `passphrase`
@@ -34,7 +34,8 @@ pub struct FileCopy {
     #[schemars(with = "OctalMode")]
     pub chmod: u32,
 
-    /// Render the file as a Tera template with the contexts first
+    /// Render the file as a Tera template with the contexts first. It can include other files
+    /// by their path, as in `from`
     #[serde(default = "default_template")]
     pub template: bool,
 
@@ -79,7 +80,8 @@ impl FileCopy {
         };
 
         if self.template {
-            render(&contents, contexts).map_err(|source| Error::Template {
+            let dir = source_dir(manifest, &self.from)?;
+            render(&contents, contexts, &dir).map_err(|source| Error::Template {
                 path: PathBuf::from(&self.from),
                 source,
             })
@@ -152,19 +154,6 @@ impl Action for FileCopy {
 
         Ok(steps)
     }
-}
-
-/// Renders `contents` as a Tera template with the contexts
-fn render(contents: &[u8], contexts: &Contexts) -> std::result::Result<Vec<u8>, BoxError> {
-    let mut tera = Tera::default();
-    register_functions(&mut tera);
-
-    let rendered = tera
-        .render_str(std::str::from_utf8(contents)?, &to_tera(contexts))
-        // Tera's own message only says that rendering failed, the source says why
-        .map_err(|err| err.source().map_or(err.to_string(), ToString::to_string))?;
-
-    Ok(rendered.into_bytes())
 }
 
 /// Runs `command` with `input` on stdin and returns its stdout
@@ -411,11 +400,94 @@ mod tests {
                 .collect(),
         );
 
-        let rendered = super::render(b"hi {{ user.name }}", &contexts).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let rendered = super::render(b"hi {{ user.name }}", &contexts, dir.path()).unwrap();
         assert_eq!(b"hi ferris".to_vec(), rendered);
 
-        let err = super::render(b"{{ nope }}", &contexts).unwrap_err();
+        let err = super::render(b"{{ nope }}", &contexts, dir.path()).unwrap_err();
         assert!(err.to_string().contains("nope"), "{err}");
+    }
+
+    /// A template directory with `files`, as (name, contents)
+    fn template_dir(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, contents) in files {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, contents).unwrap();
+        }
+        dir
+    }
+
+    /// `contents` rendered in `dir` with `user.name` set to ferris
+    fn render_in(contents: &str, dir: &tempfile::TempDir) -> Result<String, String> {
+        let mut contexts = crate::contexts::Contexts::default();
+        contexts.insert(
+            String::from("user"),
+            [(String::from("name"), "ferris".into())]
+                .into_iter()
+                .collect(),
+        );
+        super::render(contents.as_bytes(), &contexts, dir.path())
+            .map(|bytes| String::from_utf8(bytes).unwrap())
+            .map_err(|err| err.to_string())
+    }
+
+    #[test]
+    fn templates_include_other_files_with_the_same_contexts() {
+        let dir = template_dir(&[("zsh/aliases", "alias hi='echo {{ user.name }}'")]);
+
+        let rendered = render_in("# zshrc\n{% include \"zsh/aliases\" %}", &dir).unwrap();
+
+        assert_eq!("# zshrc\nalias hi='echo ferris'", rendered);
+    }
+
+    #[test]
+    fn included_files_can_include_and_import_more() {
+        let dir = template_dir(&[
+            ("a", "a {% include 'b' %}"),
+            ("b", "b {{ user.name }}"),
+            ("macros", "{% macro hi(who) %}hi {{ who }}{% endmacro %}"),
+        ]);
+
+        let rendered = render_in(
+            "{% import \"macros\" as m %}{% include \"a\" %}, {{ m::hi(who=user.name) }}",
+            &dir,
+        )
+        .unwrap();
+
+        assert_eq!("a b ferris, hi ferris", rendered);
+    }
+
+    #[test]
+    fn a_missing_include_is_an_error_naming_it() {
+        let dir = template_dir(&[]);
+
+        let err = render_in("{% include \"nope.conf\" %}", &dir).unwrap_err();
+
+        assert!(err.contains("nope.conf"), "{err}");
+    }
+
+    #[test]
+    fn a_missing_include_with_ignore_missing_renders_nothing() {
+        let dir = template_dir(&[]);
+
+        let rendered = render_in("x{% include \"nope.conf\" ignore missing %}", &dir).unwrap();
+
+        assert_eq!("x", rendered);
+    }
+
+    #[test]
+    fn an_include_outside_the_directory_is_an_error() {
+        let dir = template_dir(&[("inner/a", "a")]);
+        let inner = tempfile::TempDir::new_in(dir.path()).unwrap();
+        let outside = dir.path().join("inner/a");
+
+        for name in ["../inner/a", outside.to_str().unwrap()] {
+            let err = render_in(&format!("{{% include \"{name}\" %}}"), &inner).unwrap_err();
+            assert!(err.contains(name), "{err}");
+            assert!(err.contains("outside"), "{err}");
+        }
     }
 
     #[test]

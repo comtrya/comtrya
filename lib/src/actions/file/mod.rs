@@ -6,6 +6,7 @@ pub mod copy;
 pub mod download;
 pub mod link;
 pub mod remove;
+mod template;
 pub mod unarchive;
 
 use crate::actions::{Action, Error, Result};
@@ -39,6 +40,13 @@ pub trait FileAction: Action {
             _ => atoms::Error::io("read", &path)(err).into(),
         })
     }
+}
+
+/// The directory that the source `path` is relative to, see [`Manifest::source_dir`]
+pub(crate) fn source_dir(manifest: &Manifest, path: &str) -> Result<PathBuf> {
+    manifest
+        .source_dir(path)
+        .ok_or_else(|| Error::NoManifestDir(path.to_string()))
 }
 
 /// Where the source `path` is, see [`Manifest::source_path`]

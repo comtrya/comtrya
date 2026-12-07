@@ -76,6 +76,22 @@ Action used to copy a file from one location to another.
 *Note: utilizing chown functionality will require running comtrya as root. Also, both a user and a group need to
 be specified.*
 
+### Including other files in a template
+
+A template can include other files with `{% include "name" %}`, and use macros from one with `{% import "name" as m %}`. A name is a path in the directory that `from` is relative to: the `files` directory, or, for a `./` path in a [version 2 manifest](./manifests-v2.md), the manifest's directory. Included files are rendered with the same values.
+
+```yaml
+# files/zshrc:
+#   export EDITOR={{ variables.editor }}
+#   {% include "zsh/aliases" %}
+- action: file.copy
+  from: zshrc
+  to: "{{ user.home_dir }}/.zshrc"
+  template: true
+```
+
+A name can't leave that directory: `..` and absolute paths are an error. So is a missing file, unless the tag says `{% include "name" ignore missing %}`.
+
 ### Seeing what changes
 
 `comtrya apply --dry-run` shows what `file.copy` would change, without changing anything:
