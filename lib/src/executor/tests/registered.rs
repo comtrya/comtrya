@@ -218,3 +218,27 @@ fn a_variant_reads_registered_values_it_takes_from_its_action() {
     assert_eq!(Vec::<String>::new(), said);
     assert!(dir.path().join("hi").is_dir());
 }
+
+#[test]
+fn a_program_that_isnt_found_registers_exit_code_127_with_continue_on_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().display();
+    let actions = format!(
+        "actions:\n  - action: command.run\n    command: comtrya-no-such-program\n    register: probe\n    continue_on_error: true\n{}{}",
+        create(
+            &format!("{base}/{{{{ registered.probe.exit_code }}}}"),
+            "    where: registered.probe.stderr != \"\" && registered.probe.stdout == \"\"\n"
+        ),
+        create(
+            &format!("{base}/found"),
+            "    where: registered.probe.exit_code == 0\n"
+        ),
+    );
+
+    let (report, said) = run_v2(dir.path(), &[("a", &actions)], false);
+
+    assert_eq!(Report::default(), report);
+    assert_eq!(Vec::<String>::new(), said);
+    assert!(dir.path().join("127").is_dir());
+    assert!(!dir.path().join("found").exists());
+}
