@@ -9,11 +9,18 @@ impl Manifest {
     /// the manifest file's directory; anything else is below its `files` directory, as in
     /// format 1. `None` when the manifest has no directory
     pub fn source_path(&self, path: &str) -> Option<PathBuf> {
+        self.source_dir(path).map(|dir| dir.join(path))
+    }
+
+    /// The directory that the source `path` of an action is relative to: the manifest file's
+    /// directory for `./x` and `../x` in format 2, its `files` directory otherwise. `None`
+    /// when the manifest has no directory
+    pub fn source_dir(&self, path: &str) -> Option<PathBuf> {
         let root_dir = self.root_dir.as_ref()?;
         if self.is_next_to_manifest(path) {
-            Some(root_dir.join(path))
+            Some(root_dir.clone())
         } else {
-            Some(root_dir.join("files").join(path))
+            Some(root_dir.join("files"))
         }
     }
 
@@ -70,6 +77,18 @@ mod tests {
             Some(PathBuf::from("/dots/zsh/files/./zshrc")),
             manifest(None).source_path("./zshrc")
         );
+    }
+
+    #[test]
+    fn the_source_dir_is_the_manifest_dir_for_dot_paths_in_format_2_and_files_otherwise() {
+        let dir = |version, path| manifest(version).source_dir(path);
+
+        assert_eq!(Some(PathBuf::from("/dots/zsh")), dir(Some(2), "./zshrc"));
+        assert_eq!(
+            Some(PathBuf::from("/dots/zsh/files")),
+            dir(Some(2), "zshrc")
+        );
+        assert_eq!(Some(PathBuf::from("/dots/zsh/files")), dir(None, "./zshrc"));
     }
 
     #[test]
