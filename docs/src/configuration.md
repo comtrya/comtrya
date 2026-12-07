@@ -27,7 +27,7 @@ Without any config file, the manifests are in the current directory.
 | [`privilege`](#privilege) | `sudo`, `doas` or `run0` | `sudo` | the program that runs privileged actions |
 | [`disable_update_check`](#disable_update_check) | `true` or `false` | `false` | don't look for a newer comtrya at startup |
 
-Comtrya doesn't check the names of options yet: a misspelled one, like `manifest_path`, is ignored without a warning.
+An option comtrya doesn't know, like a misspelled `manifest_path`, is ignored with a warning that names the closest known option.
 
 ## A complete example
 

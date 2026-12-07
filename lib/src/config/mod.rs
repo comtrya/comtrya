@@ -2,11 +2,13 @@
 
 use crate::actions::PackageProviders;
 use crate::contexts::privilege::Privilege;
-use crate::manifests::{Ignore, InvalidGlob};
+use crate::manifests::{closest, Ignore, InvalidGlob, UnknownKey};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
 use thiserror::Error as ThisError;
+use tracing::warn;
 
 /// The names the config file can have, in the order they're looked for in a directory
 pub const FILE_NAMES: [&str; 3] = ["Comtrya.yaml", "Comtrya.yml", "Comtrya.toml"];
@@ -41,7 +43,55 @@ pub fn parse(contents: &str, path: &Path) -> Result<Config, ParseError> {
         _ => serde_yaml_ng::from_str(contents)?,
     };
     config.ignored()?;
+    for unknown in unknown_keys(contents, path) {
+        warn!("{unknown}");
+    }
     Ok(config)
+}
+
+/// The options in the config file at `path` that comtrya doesn't know, like a misspelled
+/// `manifest_path`. They're ignored, so they're warned about, with the option that's closest
+fn unknown_keys(contents: &str, path: &Path) -> Vec<UnknownKey> {
+    let Some(options) = options_of(contents, path) else {
+        return vec![];
+    };
+    let known = known_options();
+
+    let at = path
+        .file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy();
+    options
+        .keys()
+        .filter(|key| !known.contains(key))
+        .map(|key| UnknownKey {
+            at: at.to_string(),
+            key: key.clone(),
+            closest: closest(key, known.iter().map(String::as_str)),
+        })
+        .collect()
+}
+
+/// The options set in the config file at `path`, by name. `None` for an empty file or one that
+/// isn't a map
+fn options_of(contents: &str, path: &Path) -> Option<serde_json::Map<String, Value>> {
+    let value: Value = match path.extension().and_then(|extension| extension.to_str()) {
+        Some("toml") => toml::from_str(contents).ok()?,
+        _ => serde_yaml_ng::from_str(contents).ok()?,
+    };
+    match value {
+        Value::Object(options) => Some(options),
+        _ => None,
+    }
+}
+
+/// The names of all options of [`Config`], taken from its fields, so the list can't fall
+/// behind a new option
+fn known_options() -> Vec<String> {
+    match serde_json::to_value(Config::default()) {
+        Ok(Value::Object(fields)) => fields.keys().cloned().collect(),
+        _ => vec![],
+    }
 }
 
 /// The contents of `Comtrya.yaml`. Everything is optional
@@ -106,6 +156,43 @@ mod tests {
 
         assert_eq!(vec!["zsh/**"], yaml.ignore);
         assert_eq!(vec!["zsh/**"], toml.ignore);
+    }
+
+    /// The unknown keys of the config file `name`, as messages
+    fn unknown(contents: &str, name: &str) -> Vec<String> {
+        unknown_keys(contents, Path::new(name))
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    #[test]
+    fn a_misspelled_option_is_found_in_yaml_and_toml_with_the_one_it_means() {
+        assert_eq!(
+            vec!["`manifest_path` in Comtrya.yaml is ignored, did you mean `manifest_paths`?"],
+            unknown("manifest_path: [a]\n", "Comtrya.yaml")
+        );
+        assert_eq!(
+            vec!["`manifest_path` in Comtrya.toml is ignored, did you mean `manifest_paths`?"],
+            unknown("manifest_path = [\"a\"]\n", "Comtrya.toml")
+        );
+    }
+
+    #[test]
+    fn every_option_is_known_and_a_different_word_has_no_suggestion() {
+        let yaml = "manifest_paths: [a]\ndefault_manifests: [b]\nvariables: {a: b}\n\
+            include_variables: []\ndisable_update_check: true\nprivilege: doas\n\
+            package_provider: homebrew\nignore: []\ncolour: blue\n";
+
+        assert_eq!(
+            vec!["`colour` in Comtrya.yaml is ignored"],
+            unknown(yaml, "Comtrya.yaml")
+        );
+    }
+
+    #[test]
+    fn an_empty_config_has_no_unknown_keys() {
+        assert_eq!(Vec::<String>::new(), unknown("", "Comtrya.yaml"));
     }
 
     #[test]
