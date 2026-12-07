@@ -79,7 +79,7 @@ manifest_paths:
 - Without `manifest_paths`, the manifests are in the directory of the config file.
 - A git URL takes `#<branch>:<path>` like `-d` does, see [remote manifests](./cli.md#basic-usage-on-remote-manifests).
 - `-d` wins over `manifest_paths`, and a path given with `-d` is relative to the current directory.
-- Only the first entry is used. More entries are ignored for now, without a warning.
+- Only the first entry is used. More entries are ignored for now, and comtrya warns about them.
 
 ## `default_manifests`
 

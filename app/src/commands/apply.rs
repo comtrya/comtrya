@@ -41,6 +41,19 @@ pub(crate) struct Apply {
     jobs: u16,
 }
 
+/// Warns about the entries of `manifest_paths` after the first: comtrya only uses the first
+/// one for now
+fn warn_about_ignored_manifest_paths(manifest_paths: &[String]) {
+    if let [_, ignored @ ..] = manifest_paths {
+        if !ignored.is_empty() {
+            warn!(
+                "Only the first of manifest_paths is used, ignoring: {}",
+                ignored.join(", ")
+            );
+        }
+    }
+}
+
 impl Apply {
     /// The directory of the manifests: the first of `manifest_paths` in the config, cloned
     /// first if it's a git repository
@@ -58,6 +71,7 @@ impl Apply {
                 "No manifest paths found in config file, please add at least one path to your manifests"
             )
         })?;
+        warn_about_ignored_manifest_paths(&runtime.config.manifest_paths);
 
         let manifest_path = crate::manifests::resolve(first_manifest_path).map_err(|err| {
             anyhow::anyhow!("Can't find the manifests at {first_manifest_path}: {err}")
