@@ -43,7 +43,7 @@ flate2 = "1.1.9"
 gethostname = "1.1"
 # Only what comtrya calls: clone, fetch and check out a worktree. The defaults also build merge,
 # blame, mailmap, archives and notes
-gix = { version = "0.90.0", default-features = false, features = [
+gix = { version = "0.91.0", default-features = false, features = [
     "max-performance",
     "sha1",
     "auto-chain-error",
@@ -98,7 +98,7 @@ whoami = "2.1"
 
 # Only for tests
 assert_cmd = "2.1"
-jsonschema = { version = "0.63", default-features = false }
+jsonschema = { version = "0.64", default-features = false }
 predicates = "3.1"
 pretty_assertions = "1.4"
 tempfile = "3.26"
