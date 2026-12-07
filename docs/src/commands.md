@@ -50,6 +50,8 @@ default_manifests:
 
 `-m` still runs the manifests it names instead.
 
+A name in `-m` or `default_manifests` that matches no manifest stops comtrya with an error before anything runs. A manifest in a directory is named with the directory, like `apps.git` for `apps/git.yaml`; `comtrya status` lists all names.
+
 Suppose you have a directory `manifests/` that contains the manifests `one.yaml` and `two.yaml`. You want to *only* execute `one.yaml`. There are three ways to achieve this. You can simply specify the manifest if it's in the current working directory:
 
 ```shell

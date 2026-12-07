@@ -1450,6 +1450,56 @@ fn default_manifests_run_without_a_selection() {
     assert!(f.created("other"));
 }
 
+/// A name in `-m` that matches no manifest is an error, and nothing runs, not even the known
+/// ones. All unknown names are named at once, with a hint for a name in a directory
+#[test]
+fn unknown_manifest_names_are_an_error() {
+    let f = Fixture::new();
+    f.manifest("one.yaml", &format!("actions:\n{}", f.create("one")))
+        .manifest("apps/git.yaml", &format!("actions:\n{}", f.create("git")));
+
+    let out = f
+        .run_failing(&["apply", "-m", "one,git,nope"])
+        .get_output()
+        .clone();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+
+    assert!(stderr.contains("git, nope"), "{stderr}");
+    assert!(stderr.contains("apps.git"), "{stderr}");
+    assert!(!f.created("one"));
+}
+
+/// The same for `default_manifests` in Comtrya.yaml
+#[test]
+fn unknown_default_manifests_are_an_error() {
+    let f = Fixture::new();
+    std::fs::write(
+        f.path().join("Comtrya.yaml"),
+        "disable_update_check: true\ndefault_manifests: [one, gone]\n",
+    )
+    .unwrap();
+    f.manifest("one.yaml", &format!("actions:\n{}", f.create("one")));
+
+    let out = f.run_failing(&["apply"]).get_output().clone();
+
+    assert!(String::from_utf8_lossy(&out.stderr).contains("gone"));
+    assert!(!f.created("one"));
+}
+
+/// A manifest that can't be loaded is still a known name: it fails, it isn't unknown
+#[test]
+fn a_broken_manifest_is_not_an_unknown_name() {
+    let f = Fixture::new();
+    f.manifest("broken.yaml", "actions: [");
+
+    let out = f
+        .run_failing(&["apply", "-m", "broken"])
+        .get_output()
+        .clone();
+
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("Unknown"));
+}
+
 /// `continue_on_error`: the failure is a warning, the manifest goes on and counts as done (#288)
 #[cfg(unix)]
 #[test]
