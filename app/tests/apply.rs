@@ -1068,6 +1068,38 @@ fn an_unknown_package_provider_is_reported() {
     assert!(log.contains("unknown variant `nope`"), "{log}");
 }
 
+/// Only the first of `manifest_paths` is used. The others are named in a warning, not dropped
+/// silently. `-d` replaces the list, so it gets no warning
+#[test]
+fn more_than_one_manifest_path_warns_about_the_ignored_ones() {
+    let f = Fixture::new();
+    std::fs::write(
+        f.path().join("Comtrya.yaml"),
+        "disable_update_check: true\nmanifest_paths:\n  - manifests\n  - more-manifests\n",
+    )
+    .unwrap();
+    f.manifest("one.yaml", &format!("actions:\n{}", f.create("one")));
+
+    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("comtrya"));
+    cmd.current_dir(f.path())
+        .env("HOME", f.path())
+        .env("XDG_CONFIG_HOME", f.path())
+        .args(["--no-color", "apply"]);
+    let output = cmd.assert().success().get_output().clone();
+    let log = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+
+    assert!(f.created("one"));
+    assert!(
+        log.contains("Only the first of manifest_paths is used"),
+        "{log}"
+    );
+    assert!(log.contains("more-manifests"), "{log}");
+
+    let output = f.run(&["apply"]).get_output().clone();
+    let log = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+    assert!(!log.contains("manifest_paths"), "{log}");
+}
+
 #[cfg(unix)]
 mod order {
     use super::*;
