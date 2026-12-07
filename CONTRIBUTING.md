@@ -45,7 +45,7 @@ New to the code? [ARCHITECTURE.md](ARCHITECTURE.md) shows the path of `comtrya a
 
 - Rust via [rustup](https://rustup.rs/), with `rustfmt` and `clippy`:
   - `rustup component add rustfmt clippy`
-- The minimum supported Rust version is **1.88**. CI lints with it, so the code must build on it; tests run on stable.
+- The minimum supported Rust version is **1.95**. CI lints with it, so the code must build on it; tests run on stable.
 
 ### Before opening a pull request
 
@@ -54,7 +54,7 @@ Run `cargo xtask check`. It runs what CI runs and stops at the first failure:
 - runs the linter `cargo clippy`, which fails on any warning
 - runs all tests with `cargo test`
 - builds the docs with `cargo doc`, which fails on broken links
-- builds everything with the minimum supported Rust version, if it is installed (`rustup toolchain install 1.88`)
+- builds everything with the minimum supported Rust version, if it is installed (`rustup toolchain install 1.95`)
 
 ### Code style
 
