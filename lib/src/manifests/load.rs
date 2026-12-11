@@ -107,12 +107,15 @@ pub struct InvalidGlob {
 pub struct Ignore {
     /// The globs, compiled
     globs: GlobSet,
+    /// Whether to respect gitignore files (.gitignore, git excludes, global Git ignore)
+    respect_gitignore: bool,
 }
 
 impl Default for Ignore {
     fn default() -> Self {
         Self {
             globs: GlobSet::empty(),
+            respect_gitignore: true,
         }
     }
 }
@@ -123,7 +126,7 @@ impl Ignore {
     /// # Errors
     ///
     /// When a glob can't be read, like `zsh/[a` with an unclosed `[`
-    pub fn new<S: AsRef<str>>(globs: &[S]) -> Result<Self, InvalidGlob> {
+    pub fn new<S: AsRef<str>>(globs: &[S], respect_gitignore: bool) -> Result<Self, InvalidGlob> {
         let mut builder = GlobSetBuilder::new();
         for glob in globs {
             let glob = glob.as_ref();
@@ -144,7 +147,10 @@ impl Ignore {
                 .join(", "),
             source,
         })?;
-        Ok(Self { globs })
+        Ok(Self {
+            globs,
+            respect_gitignore,
+        })
     }
 
     /// Whether `relative`, a path below the manifest directory, is ignored
@@ -170,6 +176,9 @@ pub fn load_all_ignoring(manifest_path: PathBuf, contexts: &Contexts, ignore: &I
     let skipped = SkippedEntries::new(&manifest_path, ignore.clone());
     WalkBuilder::new(&manifest_path)
         .standard_filters(true)
+        .git_exclude(ignore.respect_gitignore)
+        .git_global(ignore.respect_gitignore)
+        .git_ignore(ignore.respect_gitignore)
         .follow_links(false)
         .same_file_system(true)
         // Arbitrary for now, 9 "should" be enough?
@@ -479,8 +488,8 @@ mod tests {
     }
 
     /// Loads the manifests of `dir`, ignoring what matches `globs`
-    fn load_ignoring(dir: &Path, globs: &[&str]) -> Loaded {
-        let ignore = Ignore::new(globs).unwrap();
+    fn load_ignoring(dir: &Path, globs: &[&str], gitignore: bool) -> Loaded {
+        let ignore = Ignore::new(globs, gitignore).unwrap();
         load_all_ignoring(dir.to_path_buf(), &Contexts::default(), &ignore)
     }
 
@@ -497,17 +506,46 @@ mod tests {
     fn ignored_paths_are_not_loaded() {
         let dir = with_app_config();
 
-        let loaded = load_ignoring(dir.path(), &["zsh/config.yaml", "zsh/plugins"]);
+        let loaded = load_ignoring(dir.path(), &["zsh/config.yaml", "zsh/plugins"], true);
 
         assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
         assert_eq!(vec!["git", "zsh.zsh"], names(&loaded));
     }
 
     #[test]
+    fn ignore_gitignore() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // foo.yaml should be ignored by .gitignore; bar.yaml should never be ignored
+        fs::write(dir.path().join(".gitignore"), "foo*\n").unwrap();
+        fs::write(dir.path().join("foo.yaml"), "actions: []\n").unwrap();
+        fs::write(dir.path().join("bar.yaml"), "actions: []\n").unwrap();
+
+        // Create a fake .git directory so that the ignore crate will respect .gitignore
+        fs::create_dir(dir.path().join(".git")).unwrap();
+
+        let with_gitignore = load_ignoring(dir.path(), &[], true);
+        assert!(
+            with_gitignore.errors.is_empty(),
+            "{:?}",
+            with_gitignore.errors
+        );
+        assert_eq!(vec!["bar"], names(&with_gitignore));
+
+        let ignoring_gitignore = load_ignoring(dir.path(), &[], false);
+        assert!(
+            ignoring_gitignore.errors.is_empty(),
+            "{:?}",
+            ignoring_gitignore.errors
+        );
+        assert_eq!(vec!["bar", "foo"], names(&ignoring_gitignore));
+    }
+
+    #[test]
     fn a_double_star_ignores_everything_below_a_directory() {
         let dir = with_app_config();
 
-        let loaded = load_ignoring(dir.path(), &["zsh/**"]);
+        let loaded = load_ignoring(dir.path(), &["zsh/**"], true);
 
         assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
         assert_eq!(vec!["git"], names(&loaded));
@@ -517,7 +555,7 @@ mod tests {
     fn a_single_star_stays_in_its_directory() {
         let dir = with_app_config();
 
-        let loaded = load_ignoring(dir.path(), &["*/config.yaml"]);
+        let loaded = load_ignoring(dir.path(), &["*/config.yaml"], true);
 
         assert_eq!(1, loaded.errors.len(), "{:?}", loaded.errors);
         assert!(loaded.errors[0].path.ends_with("zsh/plugins/p.yaml"));
@@ -529,7 +567,7 @@ mod tests {
         let dir = with_app_config();
         let absolute = format!("{}/**", dir.path().display());
 
-        let loaded = load_ignoring(dir.path(), &[absolute.as_str(), "**/plugins"]);
+        let loaded = load_ignoring(dir.path(), &[absolute.as_str(), "**/plugins"], true);
 
         assert_eq!(1, loaded.errors.len(), "{:?}", loaded.errors);
         assert_eq!(vec!["git", "zsh.zsh"], names(&loaded));
@@ -537,7 +575,7 @@ mod tests {
 
     #[test]
     fn an_invalid_glob_is_an_error() {
-        let err = Ignore::new(&["zsh/[a"]).unwrap_err();
+        let err = Ignore::new(&["zsh/[a"], true).unwrap_err();
 
         assert!(err.to_string().contains("zsh/[a"), "{err}");
     }

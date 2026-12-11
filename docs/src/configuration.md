@@ -21,6 +21,7 @@ Without any config file, the manifests are in the current directory.
 | [`manifest_paths`](#manifest_paths) | list of paths or git URLs | the directory of the config file | where the manifests are |
 | [`default_manifests`](#default_manifests) | list of manifest names | all manifests | what `comtrya apply` runs without `-m` |
 | [`ignore`](#ignore) | list of globs | none | YAML and TOML files that aren't manifests |
+| [`respect_gitignore`](#respect_gitignore) | `true` or `false` | `true` | Respect `.gitignore`, `.git/info/exclude` and `core.excludesFile` |
 | [`variables`](#variables) | map of names to text | none | values for manifests, `{{ variables.<name> }}` |
 | [`include_variables`](#include_variables) | list of sources | none | more values from files, DNS or 1Password, `{{ include_variables.<name> }}` |
 | [`package_provider`](#package_provider) | provider name | the usual one of the OS | the package manager for actions without `provider` |
@@ -40,6 +41,7 @@ default_manifests:
   - apps.git
 ignore:
   - "**/*.local.yaml"
+respect_gitignore: "false"
 variables:
   editor: nvim
 include_variables:
@@ -56,6 +58,7 @@ The same in TOML. Tables like `[variables]` go after the plain options:
 manifest_paths = ["manifests"]
 default_manifests = ["shells.fish", "apps.git"]
 ignore = ["**/*.local.yaml"]
+respect_gitignore = false
 include_variables = ["file+yaml:///home/me/dotfiles/secrets.yaml"]
 package_provider = "homebrew"
 privilege = "doas"
@@ -102,6 +105,14 @@ ignore:
 ```
 
 A glob that can't be read stops comtrya with an error.
+
+## `respect_gitignore`
+
+When Comtrya manifests are stored in Git repositories, they are by default subject to the normal rules of `.gitignore` files (and the related `.git/info/exclude` as well as Git's globally-configurable `core.excludesFile`). This may yield surprising results when Comtrya manifests are stored in a dotfiles repository, so this behaviour can be controlled using the `respect_gitignore` variable.
+
+```yaml
+respect_gitignore: false
+```
 
 ## `variables`
 

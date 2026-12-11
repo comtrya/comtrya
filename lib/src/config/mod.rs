@@ -132,6 +132,10 @@ pub struct Config {
     /// written in YAML. Relative to the manifest directory, see [`Ignore`]
     #[serde(default)]
     pub ignore: Vec<String>,
+
+    /// Ignore files specified by .gitignore, Git excludes and global Git config
+    #[serde(default = "get_true")]
+    pub respect_gitignore: bool,
 }
 
 impl Config {
@@ -141,8 +145,13 @@ impl Config {
     ///
     /// When a glob can't be read
     pub fn ignored(&self) -> Result<Ignore, InvalidGlob> {
-        Ignore::new(&self.ignore)
+        Ignore::new(&self.ignore, self.respect_gitignore)
     }
+}
+
+/// We respect Git ignore files by default
+fn get_true() -> bool {
+    true
 }
 
 #[cfg(test)]
