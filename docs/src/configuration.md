@@ -41,7 +41,7 @@ default_manifests:
   - apps.git
 ignore:
   - "**/*.local.yaml"
-respect_gitignore: "false"
+respect_gitignore: false
 variables:
   editor: nvim
 include_variables:

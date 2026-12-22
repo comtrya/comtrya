@@ -95,7 +95,7 @@ fn known_options() -> Vec<String> {
 }
 
 /// The contents of `Comtrya.yaml`. Everything is optional
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Config {
     /// Where the manifests are: directories, or git repositories as `https://`, `git://` or
     /// `ssh://` URLs
@@ -154,6 +154,24 @@ fn get_true() -> bool {
     true
 }
 
+/// The config without a file: every option at its default. By hand, because `respect_gitignore`
+/// defaults to `true`, like it does in a file without it
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            manifest_paths: Vec::new(),
+            default_manifests: Vec::new(),
+            variables: BTreeMap::new(),
+            include_variables: None,
+            disable_update_check: false,
+            privilege: Privilege::default(),
+            package_provider: None,
+            ignore: Vec::new(),
+            respect_gitignore: get_true(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,6 +183,16 @@ mod tests {
 
         assert_eq!(vec!["zsh/**"], yaml.ignore);
         assert_eq!(vec!["zsh/**"], toml.ignore);
+    }
+
+    #[test]
+    fn gitignore_is_respected_without_a_config_and_unless_turned_off() {
+        let empty = parse("", Path::new("Comtrya.yaml")).unwrap();
+        let off = parse("respect_gitignore: false\n", Path::new("Comtrya.yaml")).unwrap();
+
+        assert!(Config::default().respect_gitignore);
+        assert!(empty.respect_gitignore);
+        assert!(!off.respect_gitignore);
     }
 
     /// The unknown keys of the config file `name`, as messages
