@@ -190,11 +190,12 @@ pub fn load_all_ignoring(manifest_path: PathBuf, contexts: &Contexts, ignore: &I
             // canonical, like a directory given by a link, or a manifest that is a link
             let name = get_manifest_name(&manifest_path, entry.path())
                 .unwrap_or_else(|_| entry.path().display().to_string());
-            let path = canonicalize(entry.path()).unwrap_or_else(|_| entry.into_path());
+            let walked_path = entry.path().to_path_buf();
+            let path = canonicalize(&walked_path).unwrap_or_else(|_| entry.into_path());
             let dir = path.parent().unwrap_or(&manifest_path);
             let contexts = with_manifest(contexts, &name, dir);
 
-            match load_file(&path, &contexts) {
+            match load_file(&walked_path, &path, &contexts) {
                 Ok(mut manifest) => {
                     manifest.root_dir = path.parent().map(std::path::Path::to_path_buf);
                     manifest.name = Some(name.clone());
@@ -210,9 +211,13 @@ pub fn load_all_ignoring(manifest_path: PathBuf, contexts: &Contexts, ignore: &I
 }
 
 /// Reads, renders and parses one manifest file
-fn load_file(path: &Path, contexts: &Contexts) -> Result<Manifest, LoadErrorKind> {
-    let template = std::fs::read_to_string(path).map_err(LoadErrorKind::Read)?;
-    load_text(&template, path, contexts)
+fn load_file(
+    format_path: &Path,
+    read_path: &Path,
+    contexts: &Contexts,
+) -> Result<Manifest, LoadErrorKind> {
+    let template = std::fs::read_to_string(read_path).map_err(LoadErrorKind::Read)?;
+    load_text(&template, format_path, contexts)
 }
 
 /// Renders and parses the `template` of a manifest file; `path` says whether it's YAML or TOML
@@ -457,6 +462,26 @@ mod tests {
         std::os::unix::fs::symlink(&elsewhere, manifests.join("git.yaml")).unwrap();
 
         let loaded = load_all(manifests.canonicalize().unwrap(), &Contexts::default());
+
+        assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+        assert!(
+            loaded.manifests.contains_key("git"),
+            "{:?}",
+            loaded.manifests.keys()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_manifest_link_uses_the_links_extension_for_format_detection() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("git.yaml##hostname.laptop");
+        fs::write(&target, "actions: []\n").unwrap();
+        let manifests = dir.path().join("manifests");
+        fs::create_dir(&manifests).unwrap();
+        std::os::unix::fs::symlink(&target, manifests.join("git.yaml")).unwrap();
+
+        let loaded = load_all(manifests, &Contexts::default());
 
         assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
         assert!(
