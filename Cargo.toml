@@ -98,11 +98,11 @@ whoami = "2.1"
 
 # Only for tests
 assert_cmd = "2.1"
-jsonschema = { version = "0.64", default-features = false }
+jsonschema = { version = "0.68", default-features = false }
 predicates = "3.1"
 pretty_assertions = "1.4"
 tempfile = "3.26"
-walkdir = "2.5"
+walkdir = "3.1"
 
 # Dependencies build without debug info: faster debug builds and a smaller target dir. Backtraces
 # still name the functions, they only lose variables inside dependencies
